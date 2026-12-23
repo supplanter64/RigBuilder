@@ -116,7 +116,7 @@ pub struct ParameterDescriptor {
     /// Normalized 0..=1 target value for each option in `value_strings`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub value_norms: Vec<f32>,
-    /// Live plugin-formatted display string for the current value (e.g. "250.0 ms", "Gemini").
+    /// Live plugin-formatted display string for the current value (e.g. "250.0 ms", "Large Hall").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_value: Option<String>,
 }
