@@ -111,7 +111,7 @@ RigBuilder runs natively on **Windows 10 (1809+)** and **Windows 11** with **WAS
 
 ### Install via Pre-Built Installer
 
-Download `RigBuilder_<version>_x64-setup.exe` (NSIS per-user installer) or `.msi` from [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest) (built automatically by `.github/workflows/build-windows.yml`).
+Download `RigBuilder_<version>_x64-setup.exe` (NSIS per-user installer) or the portable `RigBuilder_<version>_windows_x86_64_server.zip` from [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest) (built automatically by `.github/workflows/build-windows.yml`).
 
 - **Audio Interface**: Choose your interface's **`ASIO: <Driver Name>`** entry in **Audio Settings** for lowest round-trip latency, or fall back to standard **WASAPI** devices.
 - **LAN Remote Firewall**: When prompted by Windows Defender Firewall on first launch, allow RigBuilder on **Private networks** (TCP `8787` for the Web UI/sync and UDP `8788` for LAN peer discovery).
@@ -129,8 +129,8 @@ npm --prefix ui install
 npm --prefix ui run build
 cargo build --release --bin rig-scan
 Copy-Item -Force target\release\rig-scan.exe src-tauri\binaries\rig-scan-x86_64-pc-windows-msvc.exe
-# Build desktop NSIS/MSI installers (add `-- --features asio` for ASIO support):
-.\ui\node_modules\.bin\tauri.cmd build --bundles nsis,msi
+# Build desktop NSIS installer (add `-- --features asio` for ASIO support):
+.\ui\node_modules\.bin\tauri.cmd build --bundles nsis
 ```
 
 ## Linux Setup (Ubuntu Studio 26.04 LTS & CachyOS / Arch)

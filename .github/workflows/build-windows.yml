@@ -85,13 +85,13 @@ jobs:
             cargo build --release --bin rig-server
           }
 
-      - name: Build RigBuilder Windows installers (NSIS .exe & MSI)
+      - name: Build RigBuilder Windows installer (NSIS .exe)
         shell: pwsh
         run: |
           if ($env:ENABLE_ASIO -eq "true") {
-            .\ui\node_modules\.bin\tauri.cmd build --bundles nsis,msi -- --features asio
+            .\ui\node_modules\.bin\tauri.cmd build --bundles nsis -- --features asio
           } else {
-            .\ui\node_modules\.bin\tauri.cmd build --bundles nsis,msi
+            .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
           }
 
       - name: Package standalone rig-server ZIP & collect installers
@@ -109,7 +109,6 @@ jobs:
           Compress-Archive -Path "dist-windows/stage/*" -DestinationPath $zipPath -Force
 
           Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue | Copy-Item -Destination "dist-windows/"
-          Get-ChildItem -Path "target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Copy-Item -Destination "dist-windows/"
           Remove-Item -Recurse -Force "dist-windows/stage"
           Get-ChildItem "dist-windows"
 
