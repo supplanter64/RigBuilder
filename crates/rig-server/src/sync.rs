@@ -217,9 +217,11 @@ pub fn content_hash(bytes: &[u8]) -> String {
 }
 
 fn device_name() -> String {
-    if let Ok(h) = std::env::var("HOSTNAME") {
-        if !h.trim().is_empty() {
-            return h.trim().to_string();
+    for key in ["HOSTNAME", "COMPUTERNAME"] {
+        if let Ok(h) = std::env::var(key) {
+            if !h.trim().is_empty() {
+                return h.trim().to_string();
+            }
         }
     }
     #[cfg(unix)]
@@ -1197,6 +1199,20 @@ fn discovery_targets() -> Vec<std::net::SocketAddrV4> {
                 cur = ifa.ifa_next;
             }
             libc::freeifaddrs(ifap);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(ifaces) = local_ip_address::list_afinet_netifas() {
+        for (_name, ip) in ifaces {
+            if let std::net::IpAddr::V4(v4) = ip {
+                if !v4.is_loopback() && !v4.is_link_local() {
+                    let oct = v4.octets();
+                    let brd = std::net::Ipv4Addr::new(oct[0], oct[1], oct[2], 255);
+                    if !addrs.contains(&brd) {
+                        addrs.push(brd);
+                    }
+                }
+            }
         }
     }
     if !addrs.contains(&DISCOVERY_MCAST_ADDR) {

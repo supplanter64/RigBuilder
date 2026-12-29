@@ -722,7 +722,7 @@ impl AudioProcessor for HostedPlugin {
                 Ok(())
             }
             #[allow(unreachable_patterns)]
-            _ => Err(anyhow!("Native plugin GUI windows are only supported on macOS and Linux")),
+            _ => Err(anyhow!("Native plugin GUI windows are not yet supported on this platform — use RigBuilder's parameter knobs and sliders")),
         }
     }
 
@@ -784,16 +784,24 @@ impl PluginHost {
     }
 
     fn run_out_of_process_scan() -> Result<Vec<PluginDescriptor>> {
-        // Look for `rig-scan` sibling binary next to current executable.
+        // Look for `rig-scan` (`rig-scan.exe` on Windows) sibling binary next to current executable.
         let exe = std::env::current_exe()?;
+        let bin_name = format!("rig-scan{}", std::env::consts::EXE_SUFFIX);
         let sibling = exe
             .parent()
             .ok_or_else(|| anyhow!("No executable parent dir"))?
-            .join("rig-scan");
+            .join(&bin_name);
         if !sibling.exists() {
             return Err(anyhow!("rig-scan binary not found at {}", sibling.display()));
         }
-        let output = Command::new(&sibling)
+        let mut cmd = Command::new(&sibling);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let output = cmd
             .output()
             .with_context(|| format!("Failed to spawn {}", sibling.display()))?;
         if !output.status.success() {

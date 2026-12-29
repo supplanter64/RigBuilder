@@ -1,6 +1,6 @@
 # RigBuilder
 
-A standalone **macOS & Linux** guitar multi-effects rig host built with a **Rust** real-time audio core, **Neural Amp Modeler (NAM)** & **IR** loaders, **AU / VST3 / LV2** plugin hosting, a **Tauri v2** desktop UI, and an embedded **LAN web server** for iPad/phone remote control and cross-platform rig sync.
+A standalone **macOS, Windows 10/11 & Linux** guitar multi-effects rig host built with a **Rust** real-time audio core, **Neural Amp Modeler (NAM)** & **IR** loaders, **AU / VST3 / LV2** plugin hosting, a **Tauri v2** desktop UI, and an embedded **LAN web server** for iPad/phone remote control and cross-platform rig sync.
 
 ## About This Project
 
@@ -23,7 +23,7 @@ Issues and Pull Requests are currently closed—I may open up the Discussions ar
 - **Real-Time Rust Audio Engine (`rig-dsp` + `rig-audio`)**
   - Lock-free 12-slot signal chain supporting **Straight** and placeable **Signal Splitter / Signal Mixer** parallel paths (with drag-and-drop insertion between blocks and touch/right-click `+Before` / `+After`).
   - Zero allocations on the audio callback thread, `x86_64` `FTZ | DAZ` denormal protection, 5 ms click-free bypass & rig crossfades, input noise gate, dedicated per-slot EQ / Input & Output Gain / Block Mix / Phase modal, Unity Match, 4-band Global Parametric EQ with RTA & Q handles, stereo L/R gain-staging meters (with toggleable meters-off mode), and soft-clip output guard.
-  - **Direct ALSA full-duplex backend on Linux** (`SCHED_FIFO`, `mlockall MCL_ONFAULT`, WirePlumber `ReserveDevice1` handoff, atomic xrun recovery — ~5.3 ms round-trip at `2×128 @ 48 kHz`) alongside CoreAudio/PipeWire via `cpal`.
+  - **Direct ALSA full-duplex backend on Linux** (`SCHED_FIFO`, `mlockall MCL_ONFAULT`, WirePlumber `ReserveDevice1` handoff, atomic xrun recovery — ~5.3 ms round-trip at `2×128 @ 48 kHz`), **CoreAudio** on macOS, and **ASIO & WASAPI** (`THREAD_PRIORITY_TIME_CRITICAL`) on Windows 10/11 via `cpal`.
   - **14 Built-In Rust DSP Blocks**:
     - **Tube Amp / NAM** (`.nam` neural amp/pedal capture player)
     - **IR Cab Loader** (partitioned FFT `.wav` speaker cabinet IR loader)
@@ -103,6 +103,34 @@ cargo build --release --bin rig-scan --bin rig-server
 
 ```sh
 cargo test --workspace
+```
+
+## Windows 10 / 11 Setup (x86_64)
+
+RigBuilder runs natively on **Windows 10 (1809+)** and **Windows 11** with **WASAPI** and optional **ASIO** low-latency audio drivers, crash-isolated **VST3** scanning (`C:\Program Files\Common Files\VST3`, `%LOCALAPPDATA%\Programs\Common\VST3`, and `%APPDATA%\RigBuilder\plugins\vst3`), MIDI via WinMM, and Edge WebView2 (auto-bootstrapped on Windows 10 if not yet installed).
+
+### Install via Pre-Built Installer
+
+Download `RigBuilder_<version>_x64-setup.exe` (NSIS per-user installer) or `.msi` from [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest) (built automatically by `.github/workflows/build-windows.yml`).
+
+- **Audio Interface**: Choose your interface's **`ASIO: <Driver Name>`** entry in **Audio Settings** for lowest round-trip latency, or fall back to standard **WASAPI** devices.
+- **LAN Remote Firewall**: When prompted by Windows Defender Firewall on first launch, allow RigBuilder on **Private networks** (TCP `8787` for the Web UI/sync and UDP `8788` for LAN peer discovery).
+
+### Build from Source on Windows 10 / 11
+
+#### Prerequisites
+- [Rust toolchain](https://rustup.rs) (MSVC target `x86_64-pc-windows-msvc`, pinned via `rust-toolchain.toml`)
+- Visual Studio Build Tools (C++ Desktop workload) & CMake
+- Node.js 20+ & npm
+- Optional for ASIO support (`--features asio`): LLVM (`winget install LLVM.LLVM` with `LIBCLANG_PATH="C:\Program Files\LLVM\bin"`)
+
+```powershell
+npm --prefix ui install
+npm --prefix ui run build
+cargo build --release --bin rig-scan
+Copy-Item -Force target\release\rig-scan.exe src-tauri\binaries\rig-scan-x86_64-pc-windows-msvc.exe
+# Build desktop NSIS/MSI installers (add `-- --features asio` for ASIO support):
+.\ui\node_modules\.bin\tauri.cmd build --bundles nsis,msi
 ```
 
 ## Linux Setup (Ubuntu Studio 26.04 LTS & CachyOS / Arch)

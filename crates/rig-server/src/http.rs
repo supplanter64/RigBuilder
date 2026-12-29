@@ -516,7 +516,43 @@ async fn pick_folder(Json(req): Json<PickFolderReq>) -> ApiResult {
             Err(_) => Ok(Json(json!({ "ok": false, "unsupported": true }))),
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let prompt = req
+            .prompt
+            .unwrap_or_else(|| "Select Capture / IR Library Folder".into())
+            .replace('\'', "''");
+        let ps_script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+             $d.Description = '{}'; \
+             $d.UseDescriptionForTitle = $true; \
+             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ [Console]::Out.Write($d.SelectedPath) }}",
+            prompt
+        );
+        let res = tokio::task::spawn_blocking(move || {
+            std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", &ps_script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+        })
+        .await?;
+        match res {
+            Ok(out) if out.status.success() => {
+                let cleaned = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if cleaned.is_empty() {
+                    Ok(Json(json!({ "ok": false, "cancelled": true })))
+                } else {
+                    Ok(Json(json!({ "ok": true, "path": cleaned })))
+                }
+            }
+            Ok(_) => Ok(Json(json!({ "ok": false, "cancelled": true }))),
+            Err(_) => Ok(Json(json!({ "ok": false, "unsupported": true }))),
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
         let _ = req;
         Ok(Json(json!({ "ok": false, "unsupported": true })))
@@ -1191,7 +1227,22 @@ async fn restart_system(State(eng): State<Arc<RigEngine>>) -> ApiResult {
                 return;
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            use std::process::{Command, Stdio};
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let exe_s = exe.to_string_lossy().replace('"', "");
+            let script = format!("ping -n 2 127.0.0.1 >NUL && start \"\" \"{}\"", exe_s);
+            let _ = Command::new("cmd")
+                .args(["/C", &script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+        #[cfg(not(any(unix, target_os = "windows")))]
         {
             use std::process::{Command, Stdio};
             let _ = Command::new(&exe).args(&args).stdin(Stdio::null()).spawn();

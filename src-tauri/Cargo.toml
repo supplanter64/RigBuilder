@@ -4,6 +4,10 @@ version.workspace = true
 edition = "2021"
 license = "MIT"
 
+[features]
+default = []
+asio = ["rig-server/asio"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

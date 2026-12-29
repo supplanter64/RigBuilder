@@ -279,42 +279,71 @@ impl AudioEngine {
 
         #[cfg(not(target_os = "linux"))]
         {
+            let mut inputs: Vec<AudioDeviceInfo> = Vec::new();
+            let mut outputs: Vec<AudioDeviceInfo> = Vec::new();
+
+            #[cfg(all(target_os = "windows", feature = "asio"))]
+            let mut has_asio = false;
+            #[cfg(all(target_os = "windows", feature = "asio"))]
+            if let Ok(asio_host) = cpal::host_from_id(cpal::HostId::Asio) {
+                if let Ok(devs) = asio_host.devices() {
+                    for dev in devs {
+                        let Ok(raw_name) = dev.name() else { continue };
+                        let tagged = format!("ASIO: {}", raw_name);
+                        if let Ok(cfg) = dev.default_input_config() {
+                            inputs.push(AudioDeviceInfo {
+                                is_default: !has_asio,
+                                name: tagged.clone(),
+                                channels: cfg.channels(),
+                                supported_sample_rates: vec![44100, 48000, 88200, 96000],
+                            });
+                        }
+                        if let Ok(cfg) = dev.default_output_config() {
+                            outputs.push(AudioDeviceInfo {
+                                is_default: !has_asio,
+                                name: tagged,
+                                channels: cfg.channels(),
+                                supported_sample_rates: vec![44100, 48000, 88200, 96000],
+                            });
+                            has_asio = true;
+                        }
+                    }
+                }
+            }
+
+            #[cfg(all(target_os = "windows", feature = "asio"))]
+            let allow_default_fallback = !has_asio;
+            #[cfg(not(all(target_os = "windows", feature = "asio")))]
+            let allow_default_fallback = true;
+
             let default_in = host.default_input_device().and_then(|d| d.name().ok());
             let default_out = host.default_output_device().and_then(|d| d.name().ok());
 
-            let inputs: Vec<AudioDeviceInfo> = host
-                .input_devices()
-                .map(|iter| {
-                    iter.filter_map(|dev| {
-                        let name = dev.name().ok()?;
-                        let channels = dev.default_input_config().map(|c| c.channels()).unwrap_or(1);
-                        Some(AudioDeviceInfo {
-                            is_default: default_in.as_deref() == Some(name.as_str()),
-                            name,
-                            channels,
-                            supported_sample_rates: vec![44100, 48000, 88200, 96000],
-                        })
-                    })
-                    .collect()
-                })
-                .unwrap_or_default();
+            if let Ok(iter) = host.input_devices() {
+                for dev in iter {
+                    let Ok(name) = dev.name() else { continue };
+                    let channels = dev.default_input_config().map(|c| c.channels()).unwrap_or(1);
+                    inputs.push(AudioDeviceInfo {
+                        is_default: allow_default_fallback && default_in.as_deref() == Some(name.as_str()),
+                        name,
+                        channels,
+                        supported_sample_rates: vec![44100, 48000, 88200, 96000],
+                    });
+                }
+            }
 
-            let outputs: Vec<AudioDeviceInfo> = host
-                .output_devices()
-                .map(|iter| {
-                    iter.filter_map(|dev| {
-                        let name = dev.name().ok()?;
-                        let channels = dev.default_output_config().map(|c| c.channels()).unwrap_or(2);
-                        Some(AudioDeviceInfo {
-                            is_default: default_out.as_deref() == Some(name.as_str()),
-                            name,
-                            channels,
-                            supported_sample_rates: vec![44100, 48000, 88200, 96000],
-                        })
-                    })
-                    .collect()
-                })
-                .unwrap_or_default();
+            if let Ok(iter) = host.output_devices() {
+                for dev in iter {
+                    let Ok(name) = dev.name() else { continue };
+                    let channels = dev.default_output_config().map(|c| c.channels()).unwrap_or(2);
+                    outputs.push(AudioDeviceInfo {
+                        is_default: allow_default_fallback && default_out.as_deref() == Some(name.as_str()),
+                        name,
+                        channels,
+                        supported_sample_rates: vec![44100, 48000, 88200, 96000],
+                    });
+                }
+            }
 
             AudioDevices { inputs, outputs }
         }
@@ -384,7 +413,7 @@ impl AudioEngine {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 let _ = stop_tx.send(());
                 return Err(anyhow!(
-                    "Timed out opening CoreAudio device (audio daemon did not respond within 6s)"
+                    "Timed out opening audio device (audio daemon did not respond within 6s)"
                 ));
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
@@ -436,12 +465,36 @@ impl AudioEngine {
 fn start_streams_on_current_thread(
     cfg: AudioStreamConfig,
 ) -> Result<(Arc<AudioEngineHandle>, Option<Stream>, Stream)> {
-    let host = cpal::default_host();
-
-    let out_name = cfg
+    let raw_out_name = cfg
         .output_device
         .as_deref()
         .ok_or_else(|| anyhow!("No audio output device selected"))?;
+
+    #[cfg(all(target_os = "windows", feature = "asio"))]
+    let (host, out_name, in_name_stripped) = if let Some(asio_out) = raw_out_name.strip_prefix("ASIO: ") {
+        let asio_host = cpal::host_from_id(cpal::HostId::Asio)
+            .map_err(|e| anyhow!("ASIO host unavailable: {}", e))?;
+        let in_stripped = cfg
+            .input_device
+            .as_deref()
+            .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string());
+        (asio_host, asio_out.to_string(), in_stripped)
+    } else {
+        let in_stripped = cfg
+            .input_device
+            .as_deref()
+            .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string());
+        (cpal::default_host(), raw_out_name.to_string(), in_stripped)
+    };
+
+    #[cfg(not(all(target_os = "windows", feature = "asio")))]
+    let (host, out_name, in_name_stripped) = (
+        cpal::default_host(),
+        raw_out_name.strip_prefix("ASIO: ").unwrap_or(raw_out_name).to_string(),
+        cfg.input_device
+            .as_deref()
+            .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string()),
+    );
 
     // Match by device name via `host.devices()` FIRST without calling `output_devices()` /
     // `input_devices()`, because cpal's filtered iterators probe *every* CoreAudio device
@@ -449,15 +502,15 @@ fn start_streams_on_current_thread(
     // startup for 30+ seconds on macOS.
     let (out_dev, out_default) = host
         .devices()?
-        .filter(|d| d.name().ok().as_deref() == Some(out_name))
+        .filter(|d| d.name().ok().as_deref() == Some(out_name.as_str()))
         .find_map(|d| d.default_output_config().ok().map(|cfg| (d, cfg)))
         .ok_or_else(|| anyhow!("Audio output device '{}' not found", out_name))?;
 
-    let in_dev = match cfg.input_device.as_deref() {
+    let in_dev = match in_name_stripped.as_deref() {
         Some(name) if !name.is_empty() => {
             // If input & output share the same device name, try reusing `out_dev` first
             // to avoid creating an extra AUHAL probe when it already supports input.
-            let found = if name == out_name && out_dev.default_input_config().is_ok() {
+            let found = if name == out_name.as_str() && out_dev.default_input_config().is_ok() {
                 Some(out_dev.clone())
             } else {
                 host.devices().ok().and_then(|it| {
@@ -1129,7 +1182,25 @@ pub(crate) fn promote_audio_thread_rt(role: &str, priority: i32) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub(crate) fn promote_audio_thread_rt(role: &str, _priority: i32) {
+    const THREAD_PRIORITY_TIME_CRITICAL: i32 = 15;
+    extern "system" {
+        fn GetCurrentThread() -> *mut std::ffi::c_void;
+        fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+    }
+    let ok = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
+    if ok != 0 {
+        info!(
+            "Promoted Windows audio {} thread to THREAD_PRIORITY_TIME_CRITICAL",
+            role
+        );
+    } else {
+        warn!("Could not promote Windows audio {} thread priority", role);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub(crate) fn promote_audio_thread_rt(_role: &str, _priority: i32) {}
 
 #[cfg(target_os = "linux")]

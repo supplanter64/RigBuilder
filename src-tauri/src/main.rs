@@ -222,7 +222,7 @@ fn resolve_ui_dist(app: &tauri::AppHandle) -> Option<PathBuf> {
         let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/dist");
         if dev.exists() { Some(dev) } else { None }
     };
-    if in_app_bundle {
+    if in_app_bundle || !cfg!(debug_assertions) {
         env_ui.or(bundled_ui).or(exe_sibling_ui).or(workspace_ui)
     } else {
         env_ui.or(workspace_ui).or(exe_sibling_ui).or(bundled_ui)
