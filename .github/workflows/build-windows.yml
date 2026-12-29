@@ -60,6 +60,13 @@ jobs:
             Write-Warning "LLVM not found at $llvmBin; asio-sys may require clang"
           }
 
+      - name: Build rig-scan.exe sidecar (required by tauri-build)
+        shell: pwsh
+        run: |
+          cargo build --release --bin rig-scan
+          New-Item -ItemType Directory -Force -Path "src-tauri/binaries" | Out-Null
+          Copy-Item -Force "target/release/rig-scan.exe" "src-tauri/binaries/rig-scan-x86_64-pc-windows-msvc.exe"
+
       - name: Run workspace test suite (Windows native)
         shell: pwsh
         run: |
@@ -69,12 +76,9 @@ jobs:
             cargo test --workspace
           }
 
-      - name: Build rig-scan.exe sidecar & rig-server.exe
+      - name: Build standalone rig-server.exe
         shell: pwsh
         run: |
-          cargo build --release --bin rig-scan
-          New-Item -ItemType Directory -Force -Path "src-tauri/binaries" | Out-Null
-          Copy-Item -Force "target/release/rig-scan.exe" "src-tauri/binaries/rig-scan-x86_64-pc-windows-msvc.exe"
           if ($env:ENABLE_ASIO -eq "true") {
             cargo build --release --bin rig-server --features rig-server/asio
           } else {
