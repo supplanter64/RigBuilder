@@ -46,6 +46,7 @@ fn test_lv2_scan_and_process_if_available() {
     proc.reset();
 }
 
+#[cfg(target_vendor = "apple")]
 #[test]
 #[ignore = "Scans host OS AudioUnit plugins; run with -- --ignored --nocapture"]
 fn test_host_real_au_plugin() {
