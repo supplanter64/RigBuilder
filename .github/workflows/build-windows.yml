@@ -36,8 +36,8 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
-      - name: Setup Rust toolchain (from rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@master
+      - name: Setup Rust toolchain (1.96)
+        uses: dtolnay/rust-toolchain@1.96
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
