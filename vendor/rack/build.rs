@@ -40,6 +40,7 @@ fn main() {
     // Configure CMake build
     let mut config = cmake::Config::new("rack-sys");
     config
+        .profile("Release")
         .define("CMAKE_BUILD_TYPE", "Release")
         .define("BUILD_TESTS", "OFF"); // Don't build C++ tests in Rust build
 

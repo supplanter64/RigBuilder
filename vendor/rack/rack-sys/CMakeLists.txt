@@ -149,8 +149,13 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(rack_sys PUBLIC ${CMAKE_DL_LIBS})
 endif()
 
-# Compiler warnings
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+# Compiler warnings & MSVC C++20 compatibility
+if(MSVC)
+    target_compile_options(rack_sys PRIVATE
+        /EHsc
+        /Zc:char8_t-
+    )
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(rack_sys PRIVATE
         -Wall
         -Wextra
