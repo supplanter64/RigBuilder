@@ -2,6 +2,7 @@ pub mod biquad;
 pub mod builtins;
 pub mod conv_reverb;
 pub mod graph;
+pub mod looper;
 pub mod nam;
 pub mod spectrum;
 pub mod tuner;
@@ -12,6 +13,7 @@ pub use graph::{
     AudioProcessor, DspCommand, DspGraph, PluginUiController, SharedProcessor, SharedTelemetry,
     SlotRole, TelemetrySnapshot,
 };
+pub use looper::{LooperBlock, LooperCommand, LooperSharedState, LooperState, LOOPER_MAX_SECONDS};
 pub use nam::NamModel;
 pub use spectrum::{SpectrumAnalyzer, SPECTRUM_BINS, SPECTRUM_FFT_SIZE, SPECTRUM_RING_SIZE};
 pub use tuner::{ChromaticTuner, TUNER_RING_SIZE, TUNER_WINDOW_SIZE};

@@ -359,6 +359,15 @@ export interface SlotMeterLevel {
   out_peak_db: number;
 }
 
+export interface LooperTelemetry {
+  slot: number;
+  state: "empty" | "recording" | "playing" | "overdubbing" | "stopped" | string;
+  position_secs: number;
+  duration_secs: number;
+  max_secs: number;
+  overdubs: number;
+}
+
 export interface TelemetryFrame {
   input_rms_db: number;
   input_peak_db: number;
@@ -386,6 +395,7 @@ export interface TelemetryFrame {
   spectrum_db?: number[];
   slot_cpu_pct?: number[];
   slot_meters?: SlotMeterLevel[];
+  loopers?: LooperTelemetry[];
 }
 
 export type TestGuitarStyle = "rock" | "country" | "fingerstyle" | "swells" | "slide" | "custom_wav";

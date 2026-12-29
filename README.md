@@ -24,11 +24,12 @@ Issues and Pull Requests are currently closed—I may open up the Discussions ar
   - Lock-free 12-slot signal chain supporting **Straight** and placeable **Signal Splitter / Signal Mixer** parallel paths (with drag-and-drop insertion between blocks and touch/right-click `+Before` / `+After`).
   - Zero allocations on the audio callback thread, `x86_64` `FTZ | DAZ` denormal protection, 5 ms click-free bypass & rig crossfades, input noise gate, dedicated per-slot EQ / Input & Output Gain / Block Mix / Phase modal, Unity Match, 4-band Global Parametric EQ with RTA & Q handles, stereo L/R gain-staging meters (with toggleable meters-off mode), and soft-clip output guard.
   - **Direct ALSA full-duplex backend on Linux** (`SCHED_FIFO`, `mlockall MCL_ONFAULT`, WirePlumber `ReserveDevice1` handoff, atomic xrun recovery — ~5.3 ms round-trip at `2×128 @ 48 kHz`) alongside CoreAudio/PipeWire via `cpal`.
-  - **13 Built-In Rust DSP Blocks**:
+  - **14 Built-In Rust DSP Blocks**:
     - **Tube Amp / NAM** (`.nam` neural amp/pedal capture player)
     - **IR Cab Loader** (partitioned FFT `.wav` speaker cabinet IR loader)
     - **Space Convolution Reverb** (2-stage amortized partitioned stereo FFT convolver with `.wav`, `.aif`/`.aiff`, and `.sdir` loading, 7 built-in spaces including *Another World*, +1 octave **Shimmer**, stereo wet **Mod & Mod Rate**, Low/High Cut & Shelf EQ with live IR/EQ visualizers, and **Trails** spillover on bypass)
     - **Tape Echo** (unity-dry Mix taper, dual-band **Wow & Flutter** with 4-point cubic Hermite interpolation, warm tape saturation, Mono/Wide/Ping-Pong spread, **Trails** spillover, and **Tempo Sync** across 19 musical note fractions `1/1` through `1/64 triplet`)
+    - **Looper** (up to **10-minute** stereo real-time looper droppable into any slot with **Record**, **Dub**, **Play**, **Stop**, **Clear**, **Loop Mix** level, click-free seam crossfades, live progress/overdub counter, and per-button MIDI Learn)
     - **Signal Splitter**, **Signal Mixer**, **Optical Comp**, **Tube Screamer**, **Clean Boost**, **Tone Shaper EQ**, **Dimension Chorus**, **Studio Plate Reverb**, and **Volume Pedal**
   - Built-in **Chromatic YIN Tuner** and **Consolidated Local Capture Library** (`<data_dir>/{nam,irs,reverbs}`).
 

@@ -4,7 +4,7 @@ import { blockAccentColor, blockGlyphSvg, CATEGORY_LABEL } from "./icons";
 import { createChoiceControl, createKnobControl, createToggleControl, escapeHtml, isAnyControlDragging, isRichDisplayString, onAllDragsEnded, parseLinear, parsePan, parsePercent, type KnobElement } from "./knobs";
 import { getActiveUiMode, getActiveUiVisibility, isGlobalEqOpen, openAssignModal, openAudioSettingsModal, openBlockPresetsModal, openCaptureBrowserModal, openConfirmModal, openDiWavModal, openGlobalEqModal, openKnobMapModal, openPluginPicker, openPromptModal, openRenameRigModal, openRenameSlotModal, openSetlistManagerModal, openSlotEqModal, openSyncModal, openUiLayoutModal, openUnsavedChangesModal, updateGlobalEqSpectrum } from "./modals";
 import { TunerOverlay } from "./tuner";
-import { slotDisplayCategory, slotDisplayName, type FullStateDto, type IrPreviewInfo, type SlotBlock, type TelemetryFrame, type UiMode, type UiVisibilityConfig } from "./types";
+import { slotDisplayCategory, slotDisplayName, type FullStateDto, type IrPreviewInfo, type LooperTelemetry, type SlotBlock, type TelemetryFrame, type UiMode, type UiVisibilityConfig } from "./types";
 
 let state: FullStateDto | null = null;
 let selected: ChainSelection = { kind: "slot", slot: 0 };
@@ -513,6 +513,91 @@ function formatTapeEchoStatus(block: SlotBlock, bpm: number): { synced: boolean;
   return { synced: false, summary: `${Math.round(freeMs)} ms (Rig Tempo: ${clampedBpm.toFixed(1)} BPM)` };
 }
 
+function formatLooperTime(secs: number): string {
+  const s = Math.max(0, Number.isFinite(secs) ? secs : 0);
+  const mins = Math.floor(s / 60);
+  const rem = s - mins * 60;
+  const whole = Math.floor(rem);
+  const tenths = Math.floor((rem - whole) * 10);
+  return `${String(mins).padStart(2, "0")}:${String(whole).padStart(2, "0")}.${tenths}`;
+}
+
+function findLooperMidiBadge(s: FullStateDto, slot: number, action: string): string | null {
+  for (const b of s.config.midi_bindings || []) {
+    if (b.target?.type === "looper_action" && b.target?.slot === slot && b.target?.action === action) {
+      if (b.trigger.kind === "cc") return `CC ${b.trigger.controller}`;
+      if (b.trigger.kind === "note") return `N ${b.trigger.note}`;
+      if (b.trigger.kind === "pc") return `PC ${b.trigger.program}`;
+    }
+  }
+  return null;
+}
+
+function applyLooperSnapshotToDeck(lp: LooperTelemetry) {
+  const deck = document.getElementById("looperDeck");
+  if (!deck || Number(deck.dataset.slot) !== lp.slot) return;
+  const st = lp.state || "empty";
+  deck.dataset.state = st;
+
+  const pill = document.getElementById("looperStatePill");
+  if (pill) {
+    const labelMap: Record<string, string> = {
+      empty: "EMPTY",
+      recording: "RECORDING",
+      playing: "PLAYING",
+      overdubbing: "OVERDUBBING",
+      stopped: "STOPPED",
+    };
+    pill.textContent = labelMap[st] || st.toUpperCase();
+    pill.dataset.state = st;
+  }
+  const led = document.getElementById("looperStateLed");
+  if (led) led.dataset.state = st;
+
+  const timeEl = document.getElementById("looperTimeReadout");
+  if (timeEl) {
+    if (st === "recording") {
+      timeEl.textContent = `${formatLooperTime(lp.duration_secs)} / ${formatLooperTime(lp.max_secs)}`;
+    } else if (lp.duration_secs > 0) {
+      timeEl.textContent = `${formatLooperTime(lp.position_secs)} / ${formatLooperTime(lp.duration_secs)}`;
+    } else {
+      timeEl.textContent = `00:00.0 / 00:00.0`;
+    }
+  }
+
+  const dubEl = document.getElementById("looperDubBadge");
+  if (dubEl) {
+    dubEl.textContent = lp.overdubs > 0 ? `Overdubs: ${lp.overdubs}` : "Ready · Max 10:00";
+  }
+
+  const fill = document.getElementById("looperProgressFill") as HTMLElement | null;
+  if (fill) {
+    let pct = 0;
+    if (st === "recording" && lp.max_secs > 0) {
+      pct = Math.min(100, (lp.duration_secs / lp.max_secs) * 100);
+    } else if (lp.duration_secs > 0) {
+      pct = Math.min(100, (lp.position_secs / lp.duration_secs) * 100);
+    }
+    fill.style.width = `${pct.toFixed(2)}%`;
+    fill.dataset.state = st;
+  }
+
+  const hasLoop = lp.duration_secs > 0.001 || st === "recording";
+  const btnRec = document.getElementById("looperBtnRecord") as HTMLButtonElement | null;
+  const btnDub = document.getElementById("looperBtnDub") as HTMLButtonElement | null;
+  const btnPlay = document.getElementById("looperBtnPlay") as HTMLButtonElement | null;
+  const btnStop = document.getElementById("looperBtnStop") as HTMLButtonElement | null;
+  const btnClear = document.getElementById("looperBtnClear") as HTMLButtonElement | null;
+
+  btnRec?.classList.toggle("active-rec", st === "recording");
+  btnDub?.classList.toggle("active-dub", st === "overdubbing");
+  btnPlay?.classList.toggle("active-play", st === "playing");
+  btnStop?.classList.toggle("active-stop", st === "stopped");
+  if (btnPlay) btnPlay.disabled = !hasLoop;
+  if (btnStop) btnStop.disabled = st === "empty" || st === "stopped";
+  if (btnClear) btnClear.disabled = !hasLoop;
+}
+
 function updateTapeEchoStatusLive(el: HTMLElement, block: SlotBlock, bpm: number) {
   const info = formatTapeEchoStatus(block, bpm);
   const pill = el.querySelector<HTMLElement>("#tapeSyncPill");
@@ -732,6 +817,11 @@ function syncMetersDom(t: TelemetryFrame, forceText = false) {
       paintBarAndPeak("slotMeterOut", "slotMeterOutPeak", sm.out_rms_db, meterState.slotOut.holdDb);
       document.getElementById("slotClipInLed")?.classList.toggle("lit", meterState.slotIn.clipped);
       document.getElementById("slotClipOutLed")?.classList.toggle("lit", meterState.slotOut.clipped);
+    }
+    const selSlot = selected.slot;
+    const lp = t.loopers?.find((x) => x.slot === selSlot);
+    if (lp) {
+      applyLooperSnapshotToDeck(lp);
     }
   }
 
@@ -2433,6 +2523,7 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
 
   const isConvReverb = block.plugin_uid === "builtin:conv_reverb";
   const isTapeEcho = block.plugin_uid === "builtin:delay";
+  const isLooper = block.plugin_uid === "builtin:looper";
   const isFileBlock = block.plugin_uid === "builtin:ir_cab" || block.plugin_uid === "builtin:nam";
   const dispName = slotDisplayName(block);
   const hasCustomName = !!block.custom_name?.trim() && dispName !== block.name;
@@ -2602,6 +2693,59 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
                     <span>20k</span>
                   </div>
                 </div>
+              </div>
+            </div>`;
+          })()
+        : ""
+    }
+
+    ${
+      isLooper
+        ? (() => {
+            const lp = lastTelemetry?.loopers?.find((x) => x.slot === slot) || {
+              slot,
+              state: "empty",
+              position_secs: 0,
+              duration_secs: 0,
+              max_secs: 600,
+              overdubs: 0,
+            };
+            const actions: { id: string; key: "record" | "dub" | "play" | "stop" | "clear"; glyph: string; label: string; title: string }[] = [
+              { id: "looperBtnRecord", key: "record", glyph: "●", label: "Record", title: "Start a fresh recording (press again to close loop & play)" },
+              { id: "looperBtnDub", key: "dub", glyph: "⊕", label: "Dub", title: "Layer overdubs onto the playing loop (press again to exit overdub)" },
+              { id: "looperBtnPlay", key: "play", glyph: "▶", label: "Play", title: "Play recorded loop (or finish recording and play)" },
+              { id: "looperBtnStop", key: "stop", glyph: "■", label: "Stop", title: "Stop playback while keeping loop stored" },
+              { id: "looperBtnClear", key: "clear", glyph: "✕", label: "Clear", title: "Erase stored loop immediately" },
+            ];
+            return `<div class="looper-deck" id="looperDeck" data-slot="${slot}" data-state="${escapeHtml(lp.state)}">
+              <div class="looper-status-row">
+                <div class="looper-status-left">
+                  <span class="looper-led" id="looperStateLed" data-state="${escapeHtml(lp.state)}" aria-hidden="true"></span>
+                  <span class="looper-state-pill" id="looperStatePill" data-state="${escapeHtml(lp.state)}">${escapeHtml(lp.state.toUpperCase())}</span>
+                  <span class="looper-time" id="looperTimeReadout">${lp.duration_secs > 0 ? `${formatLooperTime(lp.position_secs)} / ${formatLooperTime(lp.duration_secs)}` : "00:00.0 / 00:00.0"}</span>
+                </div>
+                <span class="looper-meta" id="looperDubBadge">${lp.overdubs > 0 ? `Overdubs: ${lp.overdubs}` : "Ready · Max 10:00"}</span>
+              </div>
+              <div class="looper-progress-track" aria-hidden="true">
+                <div class="looper-progress-fill" id="looperProgressFill" data-state="${escapeHtml(lp.state)}" style="width:0%"></div>
+              </div>
+              <div class="looper-controls">
+                ${actions
+                  .map((a) => {
+                    const badge = findLooperMidiBadge(s, slot, a.key);
+                    const learning =
+                      s.midi_learn_target?.type === "looper_action" &&
+                      s.midi_learn_target?.slot === slot &&
+                      s.midi_learn_target?.action === a.key;
+                    return `<div class="looper-btn-col">
+                      <button type="button" class="btn looper-btn looper-btn-${a.key}" id="${a.id}" data-looper-action="${a.key}" title="${escapeHtml(a.title)}">
+                        <span class="looper-btn-glyph">${a.glyph}</span>
+                        <span>${a.label}</span>
+                      </button>
+                      <button type="button" class="btn looper-midi-btn ${learning ? "warn-pill" : badge ? "active-pill" : ""}" data-looper-midi="${a.key}" title="${badge ? `MIDI ${a.label} bound to ${escapeHtml(badge)} · Click to re-learn` : `MIDI Learn a footswitch for Looper ${a.label}`}">${learning ? "MIDI…" : badge ? `M ${escapeHtml(badge)}` : "M"}</button>
+                    </div>`;
+                  })
+                  .join("")}
               </div>
             </div>`;
           })()
@@ -2984,6 +3128,37 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
       .then(() => showToast("MIDI Learn armed — press a MIDI footswitch to assign Tap Tempo (Esc to cancel)…", true))
       .catch(() => {});
   });
+
+  if (isLooper) {
+    const initialLp = lastTelemetry?.loopers?.find((x) => x.slot === slot);
+    if (initialLp) applyLooperSnapshotToDeck(initialLp);
+    el.querySelectorAll<HTMLButtonElement>("[data-looper-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.dataset.looperAction!;
+        apiPost<{ ok: boolean; looper?: LooperTelemetry }>("/api/chain/slot/looper", { slot, action })
+          .then((res) => {
+            if (res?.looper) applyLooperSnapshotToDeck(res.looper);
+          })
+          .catch(() => {});
+      });
+    });
+    el.querySelectorAll<HTMLButtonElement>("[data-looper-midi]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.dataset.looperMidi!;
+        const alreadyLearning =
+          state?.midi_learn_target?.type === "looper_action" &&
+          state?.midi_learn_target?.slot === slot &&
+          state?.midi_learn_target?.action === action;
+        if (alreadyLearning) {
+          apiPost("/api/midi/learn/cancel").catch(() => {});
+          return;
+        }
+        apiPost("/api/midi/learn/start", { target: { type: "looper_action", slot, action } })
+          .then(() => showToast(`MIDI Learn armed — press a MIDI switch for Looper ${action.toUpperCase()} (Esc to cancel)…`, true))
+          .catch(() => {});
+      });
+    });
+  }
 
   el.querySelector("#clearKnobNamesBtn")?.addEventListener("click", () => {
     block.param_labels = {};

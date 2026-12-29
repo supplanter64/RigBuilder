@@ -37,6 +37,7 @@ struct CachedSlotRuntime {
     gui_open_flag: Option<Arc<AtomicBool>>,
     ui_controller: Option<Arc<dyn rig_dsp::PluginUiController>>,
     ir_preview: Option<IrPreviewInfo>,
+    looper_handle: Option<Arc<rig_dsp::LooperSharedState>>,
 }
 
 impl CachedSlotRuntime {
@@ -48,6 +49,7 @@ impl CachedSlotRuntime {
             gui_open_flag: proc.gui_open_flag(),
             ui_controller: proc.ui_controller(),
             ir_preview: proc.ir_preview(),
+            looper_handle: proc.looper_handle(),
         }
     }
 }
@@ -756,6 +758,16 @@ impl RigEngine {
         } else {
             rig_core::TunerReading::default()
         };
+        let loopers: Vec<rig_core::LooperTelemetry> = self
+            .slot_meta
+            .lock()
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, opt)| {
+                let h = opt.as_ref()?.runtime.as_ref()?.looper_handle.as_ref()?;
+                Some(h.snapshot(slot))
+            })
+            .collect();
         TelemetryFrame {
             input_rms_db: snap.in_rms_db,
             input_peak_db: snap.in_peak_db,
@@ -783,7 +795,44 @@ impl RigEngine {
             spectrum_db,
             slot_cpu_pct,
             slot_meters,
+            loopers,
         }
+    }
+
+    /// Trigger a lock-free transport command on a built-in Looper block in `slot`.
+    pub fn looper_action(&self, slot: usize, action: &str) -> Result<rig_core::LooperTelemetry> {
+        let cmd = rig_dsp::LooperCommand::from_action_str(action)
+            .ok_or_else(|| anyhow::anyhow!("Unknown looper action: {}", action))?;
+        let handle = self
+            .slot_meta
+            .lock()
+            .get(slot)
+            .and_then(|m| m.as_ref())
+            .and_then(|m| m.runtime.as_ref())
+            .and_then(|r| r.looper_handle.clone())
+            .ok_or_else(|| anyhow::anyhow!("Slot {} does not contain a Looper", slot + 1))?;
+
+        if matches!(
+            cmd,
+            rig_dsp::LooperCommand::Record
+                | rig_dsp::LooperCommand::Dub
+                | rig_dsp::LooperCommand::Play
+        ) {
+            let bypassed = self
+                .active_rig
+                .lock()
+                .slots
+                .get(slot)
+                .and_then(|s| s.as_ref())
+                .map(|b| !b.enabled)
+                .unwrap_or(false);
+            if bypassed {
+                let _ = self.set_slot_enabled(slot, true);
+            }
+        }
+
+        handle.send_command(cmd);
+        Ok(handle.snapshot(slot))
     }
 
     pub fn full_state(&self) -> FullStateDto {
@@ -5070,6 +5119,9 @@ impl RigEngine {
             MidiTarget::TapTempo => "Tap Tempo".to_string(),
             MidiTarget::TunerToggle => "Tuner".to_string(),
             MidiTarget::OutputLevel { .. } => "Master Volume".to_string(),
+            MidiTarget::LooperAction { slot, action } => {
+                format!("Slot {} Looper {}", slot + 1, action.to_uppercase())
+            }
         }
     }
 
@@ -5396,6 +5448,9 @@ impl RigEngine {
                     let mut out = self.active_rig.lock().output.clone();
                     out.level_db = min_db + (max_db - min_db) * ev.value;
                     self.set_output(out);
+                }
+                MidiTarget::LooperAction { slot, action } if is_pressed => {
+                    let _ = self.looper_action(slot, &action);
                 }
                 _ => {}
             }

@@ -35,6 +35,9 @@ export function blockGlyphSvg(uid: string, cat: PluginCategory): string {
   if (uid === "builtin:mix") {
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6c3 0 3 5 6 5h6"/><path d="M3 17h6c3 0 3-5 6-5"/><path d="M18 9l3 3-3 3"/></svg>`;
   }
+  if (uid === "builtin:looper") {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`;
+  }
   return categoryGlyphSvg(cat);
 }
 
@@ -43,6 +46,7 @@ export function blockAccentColor(uid: string, cat: PluginCategory, customColor?:
   if (uid === "builtin:mix") return "#38bdf8";
   const c = customColor?.trim();
   if (c && c.startsWith("#")) return c;
+  if (uid === "builtin:looper") return "#f43f5e";
   return CATEGORY_COLOR[cat] || "#3ddc97";
 }
 

@@ -1,6 +1,7 @@
 use crate::biquad::{Biquad, BiquadMode};
 use crate::conv_reverb::SpaceConvolution;
 use crate::graph::AudioProcessor;
+use crate::looper::LooperBlock;
 use crate::nam::NamModel;
 use anyhow::Result;
 use rig_core::{ParameterDescriptor, PluginCategory, PluginDescriptor, PluginFormat};
@@ -29,6 +30,7 @@ pub fn builtin_catalog() -> Vec<PluginDescriptor> {
         mk_desc("builtin:reverb", "Studio Plate", PluginCategory::Reverb),
         mk_desc("builtin:conv_reverb", "Space Convolution", PluginCategory::Reverb),
         mk_desc("builtin:volume", "Volume Pedal", PluginCategory::Utility),
+        mk_desc("builtin:looper", "Looper", PluginCategory::Utility),
     ]
 }
 
@@ -63,6 +65,7 @@ pub fn create_builtin(uid: &str, sample_rate: f32) -> Option<Box<dyn AudioProces
         "builtin:reverb" => Some(Box::new(StudioPlate::new(sample_rate))),
         "builtin:conv_reverb" => Some(Box::new(SpaceConvolution::new(sample_rate))),
         "builtin:volume" => Some(Box::new(VolumePedal::new())),
+        "builtin:looper" => Some(Box::new(LooperBlock::new(sample_rate))),
         _ => None,
     }
 }

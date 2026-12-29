@@ -105,6 +105,7 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/chain/slot/param-labels", post(set_slot_param_labels_bulk))
         .route("/api/chain/slot/preset", post(load_slot_preset))
         .route("/api/chain/slot/file", post(set_slot_file))
+        .route("/api/chain/slot/looper", post(slot_looper_action))
         .route("/api/chain/slot/gui", post(open_slot_gui))
         .route("/api/io/input", post(set_input))
         .route("/api/io/mix", post(set_mix))
@@ -800,6 +801,20 @@ async fn duplicate_slot(State(eng): State<Arc<RigEngine>>, Json(req): Json<SlotR
 async fn copy_slot(State(eng): State<Arc<RigEngine>>, Json(req): Json<SlotReq>) -> ApiResult {
     let name = eng.copy_slot(req.slot)?;
     Ok(Json(json!({ "ok": true, "name": name })))
+}
+
+#[derive(Deserialize)]
+struct LooperActionReq {
+    slot: usize,
+    action: String,
+}
+
+async fn slot_looper_action(
+    State(eng): State<Arc<RigEngine>>,
+    Json(req): Json<LooperActionReq>,
+) -> ApiResult {
+    let looper = eng.looper_action(req.slot, &req.action)?;
+    Ok(Json(json!({ "ok": true, "looper": looper })))
 }
 
 #[derive(Deserialize)]

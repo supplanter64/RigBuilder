@@ -1890,6 +1890,58 @@ fn test_starter_rigs_auto_select_default_di_loops() {
 }
 
 #[test]
+fn test_builtin_looper_slot_actions_telemetry_and_midi() {
+    let tmp = std::env::temp_dir().join(format!("rigbuilder-looper-test-{}", Uuid::new_v4()));
+    let storage = Storage::new(tmp.clone()).unwrap();
+    let engine = RigEngine::new(storage).unwrap();
+
+    // Load built-in Looper into slot 0
+    engine.load_plugin_into_slot(0, "builtin:looper", None).unwrap();
+    let st = engine.full_state();
+    let rt = st.slot_runtimes[0].as_ref().expect("slot 0 looper runtime");
+    assert_eq!(rt.params.len(), 1);
+    assert_eq!(rt.params[0].name, "Loop Mix");
+
+    // Telemetry should report the looper with 600s (10-minute) max capacity
+    let tel = engine.telemetry();
+    assert_eq!(tel.loopers.len(), 1);
+    assert_eq!(tel.loopers[0].slot, 0);
+    assert_eq!(tel.loopers[0].state, "empty");
+    assert!((tel.loopers[0].max_secs - 600.0).abs() < 1.0);
+
+    // Bypass slot 0, then trigger Record — should auto-enable slot 0 and queue command
+    engine.set_slot_enabled(0, false).unwrap();
+    engine.looper_action(0, "record").unwrap();
+    assert!(engine.full_state().rig.slots[0].as_ref().unwrap().enabled);
+
+    // Invalid action must error cleanly
+    assert!(engine.looper_action(0, "bogus").is_err());
+
+    // MIDI Learn & dispatch for LooperAction
+    engine.start_midi_learn(rig_core::MidiTarget::LooperAction {
+        slot: 0,
+        action: "clear".into(),
+    });
+    engine.handle_midi_event(rig_audio::MidiEventMsg {
+        trigger: rig_core::MidiTrigger::Cc { channel: 1, controller: 42 },
+        value: 1.0,
+        raw_value: 127,
+        description: "Ch1 CC42".into(),
+    });
+    assert!(engine
+        .full_state()
+        .config
+        .midi_bindings
+        .iter()
+        .any(|b| matches!(
+            &b.target,
+            rig_core::MidiTarget::LooperAction { slot: 0, action } if action == "clear"
+        )));
+
+    let _ = std::fs::remove_dir_all(tmp);
+}
+
+#[test]
 #[ignore = "Inspects parameter metadata on installed host AU/VST3 plugins"]
 fn inspect_real_plugin_param_types() {
     let real_storage = Storage::new(Storage::default_root()).unwrap();

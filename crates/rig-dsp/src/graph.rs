@@ -70,6 +70,10 @@ pub trait AudioProcessor: Send {
     fn ui_controller(&self) -> Option<Arc<dyn PluginUiController>> {
         None
     }
+    /// Optional lock-free Looper control/telemetry handle for `builtin:looper`.
+    fn looper_handle(&self) -> Option<Arc<crate::looper::LooperSharedState>> {
+        None
+    }
     /// Optional non-RT tempo notification in BPM (30.0..=260.0) for tempo-synced effects.
     fn set_tempo(&mut self, _bpm: f32) {}
     /// Returns true when the processor supports Trails (spillover on bypass) and Trails is currently On.

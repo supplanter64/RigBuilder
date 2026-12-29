@@ -724,6 +724,8 @@ pub enum MidiTarget {
     TapTempo,
     TunerToggle,
     OutputLevel { min_db: f32, max_db: f32 },
+    /// Trigger a built-in Looper transport command ("record" | "dub" | "play" | "stop" | "clear").
+    LooperAction { slot: usize, action: String },
 }
 
 /// Incoming MIDI message matcher.
@@ -1135,6 +1137,21 @@ pub struct TelemetryFrame {
     /// Per-slot pre/post RMS and peak levels in dBFS for gain-staging.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slot_meters: Vec<SlotMeterLevel>,
+    /// Live state snapshots for any built-in Looper blocks in the active rig.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loopers: Vec<LooperTelemetry>,
+}
+
+/// Real-time state snapshot for a built-in Looper block.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LooperTelemetry {
+    pub slot: usize,
+    /// `"empty"` | `"recording"` | `"playing"` | `"overdubbing"` | `"stopped"`
+    pub state: String,
+    pub position_secs: f32,
+    pub duration_secs: f32,
+    pub max_secs: f32,
+    pub overdubs: u32,
 }
 
 fn default_neg_inf_db() -> f32 {
