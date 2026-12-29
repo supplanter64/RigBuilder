@@ -1,5 +1,5 @@
 [package]
-name = "rigfoundry-app"
+name = "rigbuilder-app"
 version.workspace = true
 edition = "2021"
 license = "MIT"

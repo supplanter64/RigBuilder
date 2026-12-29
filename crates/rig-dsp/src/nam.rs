@@ -1119,7 +1119,7 @@ mod tests {
 
     #[test]
     fn test_real_nam_capture_if_present() {
-        let path = std::env::var("RIGFOUNDRY_TEST_NAM_PATH")
+        let path = std::env::var("RIGBUILDER_TEST_NAM_PATH")
             .or_else(|_| std::env::var("RIGBUILDER_TEST_NAM_PATH"));
         let Ok(path) = path else {
             return;

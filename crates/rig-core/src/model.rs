@@ -1174,7 +1174,7 @@ mod tests {
             custom_name: Some("Morning Glory".into()),
             custom_category: Some(PluginCategory::Distortion),
             custom_color: Some("#f59e0b".into()),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Distortion,
             enabled: true,

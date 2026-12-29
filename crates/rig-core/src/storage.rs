@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-/// File-based storage manager for RigFoundry rigs, setlists, plugin catalog & config.
+/// File-based storage manager for RigBuilder rigs, setlists, plugin catalog & config.
 #[derive(Debug, Clone)]
 pub struct Storage {
     root: PathBuf,
@@ -18,8 +18,8 @@ pub struct Storage {
 impl Storage {
     pub fn default_root() -> PathBuf {
         let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
-        let root = base.join("RigFoundry");
-        let legacy = base.join("RigBuilder");
+        let root = base.join("RigBuilder");
+        let legacy = base.join("RigFoundry");
         if !root.exists() && legacy.exists() {
             let _ = fs::rename(&legacy, &root);
         }
@@ -345,7 +345,7 @@ impl Storage {
     }
 
     /// Returns a forward-slash portable relative path (`"nam/..."` or `"irs/..."`) if `path`
-    /// lies inside RigFoundry's local `nam/` or `irs/` library directories.
+    /// lies inside RigBuilder's local `nam/` or `irs/` library directories.
     pub fn to_portable_resource_path(&self, path: &Path) -> Option<String> {
         let root_canon = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
         let p_canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -412,7 +412,7 @@ impl Storage {
     /// Resolves a stored resource path (portable relative `nam/...` or `irs/...`, or legacy
     /// absolute path) to an absolute path on disk. If a legacy absolute path is missing
     /// (e.g. moved across machines or evicted from iCloud), falls back to matching by filename
-    /// inside RigFoundry's local `nam/` or `irs/` folders.
+    /// inside RigBuilder's local `nam/` or `irs/` folders.
     pub fn resolve_resource_path(&self, stored: &str) -> PathBuf {
         let trimmed = stored.trim();
         if trimmed.is_empty() {
@@ -563,7 +563,7 @@ impl Storage {
         anyhow::bail!("Too many duplicate filenames for '{}'", raw_name)
     }
 
-    /// Copies an external `.nam` or `.wav` file into RigFoundry's local `nam/` or `irs/` folder.
+    /// Copies an external `.nam` or `.wav` file into RigBuilder's local `nam/` or `irs/` folder.
     /// Returns `(portable_relative_path, copied_new_file)`. If the file is already inside local
     /// storage, returns its portable relative path with `copied = false`.
     pub fn import_resource_file(
@@ -584,7 +584,7 @@ impl Storage {
         self.write_dedup_resource(kind, fname, subfolder, &bytes)
     }
 
-    /// Saves uploaded `.nam` or `.wav` bytes directly into RigFoundry's local `nam/` or `irs/` folder.
+    /// Saves uploaded `.nam` or `.wav` bytes directly into RigBuilder's local `nam/` or `irs/` folder.
     pub fn save_uploaded_resource(
         &self,
         kind: &str,
@@ -598,12 +598,12 @@ impl Storage {
         self.write_dedup_resource(kind, filename, subfolder, bytes)
     }
 
-    /// Deletes a `.nam` or `.wav` file strictly inside RigFoundry's local `nam/` or `irs/` folders.
+    /// Deletes a `.nam` or `.wav` file strictly inside RigBuilder's local `nam/` or `irs/` folders.
     pub fn delete_local_resource(&self, stored: &str) -> Result<String> {
         let resolved = self.resolve_resource_path(stored);
         let portable = self
             .to_portable_resource_path(&resolved)
-            .ok_or_else(|| anyhow::anyhow!("Only files inside RigFoundry's local library can be deleted"))?;
+            .ok_or_else(|| anyhow::anyhow!("Only files inside RigBuilder's local library can be deleted"))?;
         let fname = resolved
             .file_name()
             .and_then(|n| n.to_str())
@@ -636,7 +636,7 @@ impl Storage {
     /// and reverb convolution `.wav` assets across macOS `.app` bundles, Linux deployments,
     /// and local dev checkouts.
     pub fn discover_starter_assets_dir() -> Option<PathBuf> {
-        if let Ok(env_dir) = std::env::var("RIGFOUNDRY_STARTER_DIR") {
+        if let Ok(env_dir) = std::env::var("RIGBUILDER_STARTER_DIR").or_else(|_| std::env::var("RIGFOUNDRY_STARTER_DIR")) {
             let p = PathBuf::from(env_dir);
             if p.is_dir() {
                 return Some(p);
@@ -753,7 +753,7 @@ impl Storage {
         rig1.slots[0] = Some(SlotBlock {
             plugin_uid: "builtin:compressor".into(),
             name: "Optical Comp".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Dynamics,
             enabled: true,
@@ -773,7 +773,7 @@ impl Storage {
         rig1.slots[1] = Some(SlotBlock {
             plugin_uid: "builtin:nam".into(),
             name: "Tube Amp / NAM".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Amp,
             enabled: true,
@@ -800,7 +800,7 @@ impl Storage {
         rig1.slots[2] = Some(SlotBlock {
             plugin_uid: "builtin:nam".into(),
             name: "Tube Amp / NAM".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Amp,
             enabled: true,
@@ -827,7 +827,7 @@ impl Storage {
         rig1.slots[4] = Some(SlotBlock {
             plugin_uid: "builtin:chorus".into(),
             name: "Dimension Chorus".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Modulation,
             enabled: false,
@@ -847,7 +847,7 @@ impl Storage {
         rig1.slots[5] = Some(SlotBlock {
             plugin_uid: "builtin:delay".into(),
             name: "Tape Echo".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Delay,
             enabled: true,
@@ -877,7 +877,7 @@ impl Storage {
         rig1.slots[7] = Some(SlotBlock {
             plugin_uid: "builtin:conv_reverb".into(),
             name: "Space Convolution".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Reverb,
             enabled: false,
@@ -988,7 +988,7 @@ impl Storage {
         rig2.slots[0] = Some(SlotBlock {
             plugin_uid: "builtin:compressor".into(),
             name: "Optical Comp".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Dynamics,
             enabled: true,
@@ -1008,7 +1008,7 @@ impl Storage {
         rig2.slots[1] = Some(SlotBlock {
             plugin_uid: "builtin:nam".into(),
             name: "Tube Amp / NAM".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Amp,
             enabled: true,
@@ -1035,7 +1035,7 @@ impl Storage {
         rig2.slots[3] = Some(SlotBlock {
             plugin_uid: "builtin:chorus".into(),
             name: "Dimension Chorus".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Modulation,
             enabled: true,
@@ -1055,7 +1055,7 @@ impl Storage {
         rig2.slots[4] = Some(SlotBlock {
             plugin_uid: "builtin:delay".into(),
             name: "Tape Echo".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Delay,
             enabled: false,
@@ -1085,7 +1085,7 @@ impl Storage {
         rig2.slots[5] = Some(SlotBlock {
             plugin_uid: "builtin:conv_reverb".into(),
             name: "Space Convolution".into(),
-            manufacturer: "RigFoundry".into(),
+            manufacturer: "RigBuilder".into(),
             format: PluginFormat::Builtin,
             category: PluginCategory::Reverb,
             enabled: true,
@@ -1137,7 +1137,7 @@ mod starter_asset_tests {
 
     #[test]
     fn test_starter_assets_seed_once_without_overwriting() {
-        let tmp = std::env::temp_dir().join(format!("rigfoundry_starter_test_{}", Uuid::new_v4()));
+        let tmp = std::env::temp_dir().join(format!("rigbuilder_starter_test_{}", Uuid::new_v4()));
         let storage = Storage::new(tmp.clone()).unwrap();
         let starter = Storage::discover_starter_assets_dir()
             .expect("workspace assets/starter directory should be discoverable");
@@ -1171,7 +1171,7 @@ mod starter_asset_tests {
 
     #[test]
     fn test_starter_rigs_wire_seeded_assets() {
-        let tmp = std::env::temp_dir().join(format!("rigfoundry_starter_rigs_{}", Uuid::new_v4()));
+        let tmp = std::env::temp_dir().join(format!("rigbuilder_starter_rigs_{}", Uuid::new_v4()));
         let storage = Storage::new(tmp.clone()).unwrap();
         let first = storage.ensure_starter_data().unwrap();
         assert_eq!(first.name, "63 AC30 Crunch");

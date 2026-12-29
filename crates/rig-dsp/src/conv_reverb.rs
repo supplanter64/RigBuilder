@@ -1890,7 +1890,7 @@ mod tests {
 
     #[test]
     fn test_load_real_system_sdir_if_present() {
-        let Ok(candidate) = std::env::var("RIGFOUNDRY_TEST_SDIR_PATH") else {
+        let Ok(candidate) = std::env::var("RIGBUILDER_TEST_SDIR_PATH") else {
             return;
         };
         let candidate = Path::new(&candidate);

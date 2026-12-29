@@ -1,4 +1,4 @@
-import { apiPost, connectWs, getIrFiles, getState, renameDiFile, restartAudioEngine, restartRigFoundry, showToast, type CaptureFileEntry, type CaptureKind } from "./api/client";
+import { apiPost, connectWs, getIrFiles, getState, renameDiFile, restartAudioEngine, restartRigBuilder, showToast, type CaptureFileEntry, type CaptureKind } from "./api/client";
 import { isSlotInsideSplit, renderSignalChain, type ChainSelection } from "./chain";
 import { blockAccentColor, blockGlyphSvg, CATEGORY_LABEL } from "./icons";
 import { createChoiceControl, createKnobControl, createToggleControl, escapeHtml, isAnyControlDragging, isRichDisplayString, onAllDragsEnded, parseLinear, parsePan, parsePercent, type KnobElement } from "./knobs";
@@ -986,7 +986,7 @@ async function refresh() {
     render();
   } catch (e) {
     app.innerHTML = `<div class="empty-cta" style="margin-top:80px">
-      <h2>Connecting to RigFoundry Engine…</h2>
+      <h2>Connecting to RigBuilder Engine…</h2>
       <div style="font-size:13px">${escapeHtml(String(e))}</div>
       <button type="button" class="btn primary" onclick="location.reload()">Retry</button>
     </div>`;
@@ -1639,8 +1639,8 @@ function render() {
                 <span style="color:var(--muted)">Engine</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn ${isMetersEnabled() ? "primary" : ""}" id="lanMetersBtn" style="font-size:12px;padding:5px 9px" title="Toggle all live level meters on or off to minimize CPU/UI overhead">Meters: ${isMetersEnabled() ? "ON" : "OFF"}</button>
-                  <button type="button" class="btn" id="lanRestartAudioBtn" style="font-size:12px;padding:5px 9px" title="Tear down and re-open audio streams without closing RigFoundry">↻ Restart Audio</button>
-                  <button type="button" class="btn danger" id="lanRestartAppBtn" style="font-size:12px;padding:5px 9px" title="Restart the RigFoundry process cleanly">⟳ Restart RigFoundry</button>
+                  <button type="button" class="btn" id="lanRestartAudioBtn" style="font-size:12px;padding:5px 9px" title="Tear down and re-open audio streams without closing RigBuilder">↻ Restart Audio</button>
+                  <button type="button" class="btn danger" id="lanRestartAppBtn" style="font-size:12px;padding:5px 9px" title="Restart the RigBuilder process cleanly">⟳ Restart RigBuilder</button>
                 </div>
               </div>
             </div>
@@ -3369,10 +3369,10 @@ function wireHeaderEvents(s: FullStateDto) {
     setOpenPop(null);
     render();
     openConfirmModal(
-      "Restart RigFoundry",
-      "Restart the RigFoundry server/app cleanly? Audio will pause briefly while it reconnects.",
+      "Restart RigBuilder",
+      "Restart the RigBuilder server/app cleanly? Audio will pause briefly while it reconnects.",
       { confirmText: "Restart", danger: true },
-      () => restartRigFoundry(),
+      () => restartRigBuilder(),
     );
   });
 
@@ -3628,7 +3628,7 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 // Desktop app window-close confirmation hook invoked by Tauri CloseRequested when rig is dirty.
-(window as unknown as { __rigfoundryRequestClose?: () => void }).__rigfoundryRequestClose = () => {
+(window as unknown as { __rigbuilderRequestClose?: () => void }).__rigbuilderRequestClose = () => {
   const s = state;
   if (!s || !s.history.dirty) {
     allowUnloadWithoutPrompt = true;
@@ -3641,7 +3641,7 @@ window.addEventListener("beforeunload", (e) => {
     rigName: s.rig.name,
     draftSavedAt: s.history.draft_saved_at,
     actionVerb: "Quit",
-    targetLabel: "closing RigFoundry",
+    targetLabel: "closing RigBuilder",
     onSaveAndProceed: async () => {
       unsavedModalOpen = false;
       allowUnloadWithoutPrompt = true;

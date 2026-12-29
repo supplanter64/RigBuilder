@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build RigFoundry for Ubuntu 26.04 LTS (x86_64, Intel N97 AVX2+FMA) inside a native-speed
+# Build RigBuilder for Ubuntu 26.04 LTS (x86_64, Intel N97 AVX2+FMA) inside a native-speed
 # Ubuntu 26.04 Docker container (cross-compiling to x86_64-unknown-linux-gnu with zero QEMU!)
 # and deploy standalone binaries + UI to a remote Linux machine over SSH/rsync.
 #
@@ -14,13 +14,13 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-TARGET_HOST="${RIGFOUNDRY_DEPLOY_HOST:-${RIGBUILDER_DEPLOY_HOST:-}}"
-REMOTE_DIR="RigFoundry"
+TARGET_HOST="${RIGBUILDER_DEPLOY_HOST:-${RIGFOUNDRY_DEPLOY_HOST:-}}"
+REMOTE_DIR="RigBuilder"
 SERVER_ONLY=0
 NO_DEPLOY=0
 REBUILD_IMAGE=0
 TARGET_TRIPLE="x86_64-unknown-linux-gnu"
-CPU_FLAGS="${RIGFOUNDRY_LINUX_RUSTFLAGS:--C target-cpu=x86-64-v3}"
+CPU_FLAGS="${RIGBUILDER_LINUX_RUSTFLAGS:-${RIGFOUNDRY_LINUX_RUSTFLAGS:--C target-cpu=x86-64-v3}}"
 
 for arg in "$@"; do
   case "$arg" in
@@ -46,10 +46,10 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 DOCKER_TARGET="desktop"
-IMAGE_NAME="rigfoundry-ubuntu26-desktop"
+IMAGE_NAME="rigbuilder-ubuntu26-desktop"
 if [ "$SERVER_ONLY" -eq 1 ]; then
   DOCKER_TARGET="server"
-  IMAGE_NAME="rigfoundry-ubuntu26-server"
+  IMAGE_NAME="rigbuilder-ubuntu26-server"
 fi
 
 echo "==> 1/4 Building Web UI locally (ui/dist)..."
@@ -73,8 +73,8 @@ BINS_CMD="cargo build --release --target $TARGET_TRIPLE --bin rig-server --bin r
 COPY_CMD="cp /target/$TARGET_TRIPLE/release/rig-server /target/$TARGET_TRIPLE/release/rig-scan /src/dist-linux/"
 if [ "$SERVER_ONLY" -eq 0 ]; then
   # tauri-build requires the sidecar binary at src-tauri/binaries/rig-scan-<target-triple>
-  BINS_CMD="$BINS_CMD && mkdir -p /src/src-tauri/binaries && cp /target/$TARGET_TRIPLE/release/rig-scan /src/src-tauri/binaries/rig-scan-$TARGET_TRIPLE && cargo build --release --target $TARGET_TRIPLE --bin rigfoundry-app"
-  COPY_CMD="cp /target/$TARGET_TRIPLE/release/rig-server /target/$TARGET_TRIPLE/release/rig-scan /target/$TARGET_TRIPLE/release/rigfoundry-app /src/dist-linux/"
+  BINS_CMD="$BINS_CMD && mkdir -p /src/src-tauri/binaries && cp /target/$TARGET_TRIPLE/release/rig-scan /src/src-tauri/binaries/rig-scan-$TARGET_TRIPLE && cargo build --release --target $TARGET_TRIPLE --bin rigbuilder-app"
+  COPY_CMD="cp /target/$TARGET_TRIPLE/release/rig-server /target/$TARGET_TRIPLE/release/rig-scan /target/$TARGET_TRIPLE/release/rigbuilder-app /src/dist-linux/"
 fi
 
 echo "==> 3/4 Cross-compiling Linux x86_64 release binaries ($CPU_FLAGS)..."
@@ -82,7 +82,7 @@ mkdir -p "$HOME/.cargo/registry"
 docker run --rm \
   -v "$ROOT_DIR:/src" \
   -v "$HOME/.cargo/registry:/usr/local/cargo/registry" \
-  -v "rigfoundry-linux-target:/target" \
+  -v "rigbuilder-linux-target:/target" \
   -e CARGO_TARGET_DIR=/target \
   -e CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$CPU_FLAGS" \
   -w /src \
@@ -94,21 +94,21 @@ cat > "$OUT_DIR/start-server.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
-export RIGFOUNDRY_UI_DIR="$DIR/ui/dist"
+export RIGBUILDER_UI_DIR="$DIR/ui/dist"
 exec "$DIR/rig-server" "$@"
 EOF
 chmod +x "$OUT_DIR/start-server.sh"
 
 if [ "$SERVER_ONLY" -eq 0 ]; then
-  cp "$ROOT_DIR/src-tauri/icons/icon.png" "$OUT_DIR/rigfoundry.png"
+  cp "$ROOT_DIR/src-tauri/icons/icon.png" "$OUT_DIR/rigbuilder.png"
   cat > "$OUT_DIR/start-desktop.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
-export RIGFOUNDRY_UI_DIR="$DIR/ui/dist"
+export RIGBUILDER_UI_DIR="$DIR/ui/dist"
 # WebKit2GTK on Wayland/KDE works most reliably with dmabuf renderer disabled on Intel iGPUs if blank
 export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
-exec "$DIR/rigfoundry-app" "$@"
+exec "$DIR/rigbuilder-app" "$@"
 EOF
   chmod +x "$OUT_DIR/start-desktop.sh"
 fi
@@ -132,26 +132,26 @@ if [ -d "$ROOT_DIR/assets/starter" ]; then
   rsync -avz --delete "$ROOT_DIR/assets/starter/" "$TARGET_HOST:~/$REMOTE_DIR/starter/"
 fi
 
-echo "==> Installing systemd --user service (~/.config/systemd/user/rigfoundry-server.service)..."
+echo "==> Installing systemd --user service (~/.config/systemd/user/rigbuilder-server.service)..."
 ssh "$TARGET_HOST" "bash -s" -- "$REMOTE_DIR" <<'REMOTE_SVC_EOF'
 set -euo pipefail
 REMOTE_DIR="$1"
 APP_DIR="$HOME/$REMOTE_DIR"
 mkdir -p "$HOME/.config/systemd/user"
 if command -v systemctl >/dev/null 2>&1; then
-  # Cleanly retire legacy RigBuilder service if upgrading from earlier beta
-  systemctl --user disable --now rigbuilder-server.service >/dev/null 2>&1 || true
-  rm -f "$HOME/.config/systemd/user/rigbuilder-server.service"
+  # Cleanly retire legacy RigFoundry service if upgrading
+  systemctl --user disable --now rigfoundry-server.service >/dev/null 2>&1 || true
+  rm -f "$HOME/.config/systemd/user/rigfoundry-server.service"
 fi
-cat > "$HOME/.config/systemd/user/rigfoundry-server.service" <<EOF
+cat > "$HOME/.config/systemd/user/rigbuilder-server.service" <<EOF
 [Unit]
-Description=RigFoundry Headless Guitar Rig & NAM Server
+Description=RigBuilder Headless Guitar Rig & NAM Server
 After=pipewire.service pipewire-pulse.service wireplumber.service graphical-session.target
 Wants=pipewire.service
 
 [Service]
 Type=simple
-Environment=RIGFOUNDRY_UI_DIR=$APP_DIR/ui/dist
+Environment=RIGBUILDER_UI_DIR=$APP_DIR/ui/dist
 ExecStart=$APP_DIR/rig-server
 Restart=on-abnormal
 RestartForceExitStatus=42
@@ -165,33 +165,33 @@ WantedBy=default.target
 EOF
 if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload || true
-  systemctl --user enable rigfoundry-server.service >/dev/null 2>&1 || true
+  systemctl --user enable rigbuilder-server.service >/dev/null 2>&1 || true
 fi
 REMOTE_SVC_EOF
 
 if [ "$SERVER_ONLY" -eq 0 ]; then
-  echo "==> Installing KDE/XDG desktop launcher (~/.local/share/applications/rigfoundry.desktop)..."
+  echo "==> Installing KDE/XDG desktop launcher (~/.local/share/applications/rigbuilder.desktop)..."
   ssh "$TARGET_HOST" "bash -s" -- "$REMOTE_DIR" <<'REMOTE_EOF'
 set -euo pipefail
 REMOTE_DIR="$1"
 APP_DIR="$HOME/$REMOTE_DIR"
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/256x256/apps"
-rm -f "$HOME/.local/share/applications/rigbuilder.desktop"
-cp "$APP_DIR/rigfoundry.png" "$HOME/.local/share/icons/hicolor/256x256/apps/rigfoundry.png"
-cat > "$HOME/.local/share/applications/rigfoundry.desktop" <<EOF
+rm -f "$HOME/.local/share/applications/rigfoundry.desktop" "$HOME/.local/share/icons/hicolor/256x256/apps/rigfoundry.png"
+cp "$APP_DIR/rigbuilder.png" "$HOME/.local/share/icons/hicolor/256x256/apps/rigbuilder.png"
+cat > "$HOME/.local/share/applications/rigbuilder.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=RigFoundry
+Name=RigBuilder
 GenericName=Guitar Rig & NAM Host
 Comment=Standalone multi-effects guitar rig, NAM capture, IR & VST3 host
 Exec=$APP_DIR/start-desktop.sh
-Icon=$APP_DIR/rigfoundry.png
+Icon=$APP_DIR/rigbuilder.png
 Terminal=false
 Categories=AudioVideo;Audio;Music;
 Keywords=guitar;amp;nam;vst3;effects;rig;
-StartupWMClass=rigfoundry-app
+StartupWMClass=rigbuilder-app
 EOF
-chmod 644 "$HOME/.local/share/applications/rigfoundry.desktop"
+chmod 644 "$HOME/.local/share/applications/rigbuilder.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 REMOTE_EOF
@@ -201,5 +201,5 @@ echo ""
 echo "Deployed to $TARGET_HOST:~/$REMOTE_DIR"
 echo "  Headless server (browser UI): ssh $TARGET_HOST '~/$REMOTE_DIR/start-server.sh'"
 if [ "$SERVER_ONLY" -eq 0 ]; then
-  echo "  KDE desktop app:              ~/$REMOTE_DIR/start-desktop.sh (or launch 'RigFoundry' from KDE menu)"
+  echo "  KDE desktop app:              ~/$REMOTE_DIR/start-desktop.sh (or launch 'RigBuilder' from KDE menu)"
 fi

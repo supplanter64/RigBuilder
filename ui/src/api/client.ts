@@ -160,8 +160,8 @@ export const deleteDiFile = (path: string) =>
 export const restartAudioEngine = () =>
   apiPost<{ ok: boolean }>("/api/audio/restart", {});
 
-export async function restartRigFoundry(): Promise<void> {
-  showToast("Restarting RigFoundry…", true);
+export async function restartRigBuilder(): Promise<void> {
+  showToast("Restarting RigBuilder…", true);
   try {
     await apiPost<{ ok: boolean; restarting: boolean }>("/api/system/restart", {});
   } catch {
@@ -182,7 +182,7 @@ export async function restartRigFoundry(): Promise<void> {
     }
     await new Promise((r) => window.setTimeout(r, 600));
   }
-  showToast("RigFoundry is still restarting — click Retry or reload", false);
+  showToast("RigBuilder is still restarting — click Retry or reload", false);
 }
 
 export async function uploadTestWav(file: File, play = true): Promise<{ ok: boolean; path: string }> {

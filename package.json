@@ -1,5 +1,5 @@
 {
-  "name": "rigfoundry",
+  "name": "rigbuilder",
   "private": true,
   "scripts": {
     "build:ui": "npm --prefix ui run build",

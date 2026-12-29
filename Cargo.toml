@@ -10,10 +10,10 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0-beta.12"
+version = "0.2.0-beta.13"
 edition = "2021"
 license = "MIT"
-authors = ["RigFoundry Contributors"]
+authors = ["RigBuilder Contributors"]
 
 [workspace.dependencies]
 anyhow = "1.0"

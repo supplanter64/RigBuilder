@@ -1,22 +1,22 @@
-# RigFoundry
+# RigBuilder
 
 A standalone **macOS & Linux** guitar multi-effects rig host built with a **Rust** real-time audio core, **Neural Amp Modeler (NAM)** & **IR** loaders, **AU / VST3 / LV2** plugin hosting, a **Tauri v2** desktop UI, and an embedded **LAN web server** for iPad/phone remote control and cross-platform rig sync.
 
 ## About This Project
 
-RigFoundry was built primarily for myself. After years of using hardware floor units and computer software for playing guitar, it represents my vision of what I want in my own standalone multi-effects guitar processor. It is a little complex, some things could certainly be laid out better, and it will continue to change as I test and use it at home and live.
+RigBuilder was built primarily for myself. After years of using hardware floor units and computer software for playing guitar, it represents my vision of what I want in my own standalone multi-effects guitar processor. It is a little complex, some things could certainly be laid out better, and it will continue to change as I test and use it at home and live.
 
-Issues and Pull Requests are currently closed—I may open up the Discussions area later, but I'm sorry I don't have the time to respond to issues or pull requests right now. I'm sharing RigFoundry under the MIT License primarily for anyone who wants to give it a try, learn more about building real-time audio code in Rust, or fork it to mold it into your own custom rig builder.
+Issues and Pull Requests are currently closed—I may open up the Discussions area later, but I'm sorry I don't have the time to respond to issues or pull requests right now. I'm sharing RigBuilder under the MIT License primarily for anyone who wants to give it a try, learn more about building real-time audio code in Rust, or fork it to mold it into your own custom rig builder.
 
 ## Screenshots
 
 | Advanced Editor & NAM Signal Chain | Space Convolution Reverb (IR & EQ Visualizers) |
 | :---: | :---: |
-| ![RigFoundry Advanced Editor](docs/screenshots/editor-advanced.png) | ![RigFoundry Space Convolution Reverb](docs/screenshots/space-convolution.png) |
+| ![RigBuilder Advanced Editor](docs/screenshots/editor-advanced.png) | ![RigBuilder Space Convolution Reverb](docs/screenshots/space-convolution.png) |
 | **Basic UI & Tape Echo** | **Stage Performance Mode (`/perform`)** |
-| ![RigFoundry Basic UI](docs/screenshots/editor-basic.png) | ![RigFoundry Performance Mode](docs/screenshots/performance-mode.png) |
+| ![RigBuilder Basic UI](docs/screenshots/editor-basic.png) | ![RigBuilder Performance Mode](docs/screenshots/performance-mode.png) |
 | **Global 4-Band Parametric EQ (RTA & Q Handles)** | **Per-Slot EQ, Input/Output Gain & Block Mix** |
-| ![RigFoundry Global EQ](docs/screenshots/global-eq.png) | ![RigFoundry Slot EQ](docs/screenshots/slot-eq.png) |
+| ![RigBuilder Global EQ](docs/screenshots/global-eq.png) | ![RigBuilder Slot EQ](docs/screenshots/slot-eq.png) |
 
 ## Highlights
 
@@ -42,31 +42,31 @@ Issues and Pull Requests are currently closed—I may open up the Discussions ar
   - **Autosaved Rig Drafts** (`drafts/<rig_id>.draft.json`) with unsaved-changes guard (`Save / Keep Draft / Discard`), 50-step coalescing **Undo / Redo** (`⌘Z` / `⇧⌘Z`), 1-click **A/B Compare**, **DI Loop** recording/auditioning, and **Cross-Platform LAN Sync & Backup** with automatic UDP peer discovery (`:8788`) and plugin substitution rules.
   - **MIDI Control**: Up to **16 Footswitches** & **2 Expression Pedals** (with Auto-Engage), 1-click slot corner MIDI Learn (`M`), direct MIDI CC `>0` = ON / `0` = OFF stomp mapping, MIDI Tuner show/hide sync, **MIDI CC 4-Tap Tempo** with live **Beat-Pulse LED**, and PC auto-recall.
   - **Performance Mode (`/perform`)** with giant rig readout, prev/next stepping (`←`/`→`), LED-bar Stomp/Scene pads, tap tempo button, full-screen Tuner (`T`), and scannable **LAN QR code** for iPad/phone control over Wi-Fi.
-  - **Smart Desktop Startup**: When launching `rigfoundry-app` while a background `rig-server` (e.g. `systemd --user`) is already running, a startup dialog lets you **Connect to Existing Server** (zero audio interruption) or **Start New Server**.
+  - **Smart Desktop Startup**: When launching `rigbuilder-app` while a background `rig-server` (e.g. `systemd --user`) is already running, a startup dialog lets you **Connect to Existing Server** (zero audio interruption) or **Start New Server**.
 
 ## Install on macOS (Apple Silicon & Intel)
 
-Pre-built **Universal (`arm64` + `x86_64`)** macOS builds are published on [GitHub Releases](https://github.com/supplanter64/RigFoundry/releases/latest). On first launch, RigFoundry automatically seeds bundled starter `.nam` captures, a speaker cabinet IR (`.wav`), a convolution reverb impulse (`.wav`), and ready-to-play guitar DI loops (`di/*.wav`) into `~/Library/Application Support/RigFoundry/` (never overwriting your own files) and wires them into two starter rigs.
+Pre-built **Universal (`arm64` + `x86_64`)** macOS builds are published on [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest). On first launch, RigBuilder automatically seeds bundled starter `.nam` captures, a speaker cabinet IR (`.wav`), a convolution reverb impulse (`.wav`), and ready-to-play guitar DI loops (`di/*.wav`) into `~/Library/Application Support/RigBuilder/` (never overwriting your own files) and wires them into two starter rigs.
 
 ### Option A — Homebrew Cask (Recommended)
 
 ```sh
-brew install --cask supplanter64/tap/rigfoundry
+brew install --cask supplanter64/tap/rigbuilder
 ```
 
 The Homebrew cask downloads the Universal DMG and clears macOS Gatekeeper quarantine automatically after installation.
 
 ### Option B — Direct Universal DMG Download
 
-1. Download `RigFoundry_<version>_universal.dmg` from [GitHub Releases](https://github.com/supplanter64/RigFoundry/releases/latest).
-2. Open the DMG and drag **RigFoundry.app** into `/Applications` (or `~/Applications`).
-3. Because RigFoundry is ad-hoc signed rather than notarized with a paid Apple Developer subscription, run this once in Terminal before first launch so macOS Gatekeeper does not quarantine the app:
+1. Download `RigBuilder_<version>_universal.dmg` from [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest).
+2. Open the DMG and drag **RigBuilder.app** into `/Applications` (or `~/Applications`).
+3. Because RigBuilder is ad-hoc signed rather than notarized with a paid Apple Developer subscription, run this once in Terminal before first launch so macOS Gatekeeper does not quarantine the app:
 
 ```sh
-xattr -cr /Applications/RigFoundry.app
+xattr -cr /Applications/RigBuilder.app
 ```
 
-*(If you dragged it to `~/Applications`, run `xattr -cr ~/Applications/RigFoundry.app` instead.)*
+*(If you dragged it to `~/Applications`, run `xattr -cr ~/Applications/RigBuilder.app` instead.)*
 
 ## Build from Source (macOS)
 
@@ -106,26 +106,26 @@ cargo test --workspace
 
 ## Linux Setup (Ubuntu Studio 26.04 LTS & CachyOS / Arch)
 
-RigFoundry runs as either a **headless `systemd --user` server** (`rigfoundry-server.service`, controlled from any browser/iPad) or a **native KDE/Wayland/X11 desktop app** (`rigfoundry-app`).
+RigBuilder runs as either a **headless `systemd --user` server** (`rigbuilder-server.service`, controlled from any browser/iPad) or a **native KDE/Wayland/X11 desktop app** (`rigbuilder-app`).
 
 ### Cross-Compile & Deploy from macOS
 
-Build x86_64 Linux binaries inside Docker (reuses the cached `rigfoundry-ubuntu26-desktop` builder image unless `--rebuild-image` is passed) and deploy over SSH/rsync:
+Build x86_64 Linux binaries inside Docker (reuses the cached `rigbuilder-ubuntu26-desktop` builder image unless `--rebuild-image` is passed) and deploy over SSH/rsync:
 
 ```sh
 ./scripts/deploy-linux.sh user@your-linux-host.local
 # Optional flags: --server-only, --no-deploy, --rebuild-image
 ```
 
-The Ubuntu 26.04 binaries run cleanly on **Ubuntu Studio 26.04 LTS** and rolling **CachyOS / Arch** (`glibc >= 2.43`). On Ubuntu desktop systems, install `libwebkit2gtk-4.1-0` if using the native desktop window (`rigfoundry-app`).
+The Ubuntu 26.04 binaries run cleanly on **Ubuntu Studio 26.04 LTS** and rolling **CachyOS / Arch** (`glibc >= 2.43`). On Ubuntu desktop systems, install `libwebkit2gtk-4.1-0` if using the native desktop window (`rigbuilder-app`).
 
 ### 1. Real-Time Audio & Direct ALSA
 
-For glitch-free `2×128 @ 48 kHz` (`~5.3 ms` round-trip), choose **`Direct ALSA: <Your Interface> [hw:...,0]`** in RigFoundry's Audio settings. RigFoundry automatically asks WirePlumber to release the card (`ReserveDevice1`), promotes its duplex thread to `SCHED_FIFO (rtprio=85)`, and locks active pages with `mlockall(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT)`.
+For glitch-free `2×128 @ 48 kHz` (`~5.3 ms` round-trip), choose **`Direct ALSA: <Your Interface> [hw:...,0]`** in RigBuilder's Audio settings. RigBuilder automatically asks WirePlumber to release the card (`ReserveDevice1`), promotes its duplex thread to `SCHED_FIFO (rtprio=85)`, and locks active pages with `mlockall(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT)`.
 
 - **Ubuntu Studio 26.04**: Real-time limits (`rtprio=95`, `memlock=unlimited`) and `audio` group membership are configured out of the box.
 - **CachyOS / Arch**: Install and enable `realtime-privileges` and add your user to the `realtime` and `audio` groups (`sudo pacman -S --needed realtime-privileges && sudo usermod -aG realtime,audio $USER`, then log out/in).
-- **Exclusive hardware conflicts**: Stop any other exclusive ALSA host before starting `rigfoundry-server.service`.
+- **Exclusive hardware conflicts**: Stop any other exclusive ALSA host before starting `rigbuilder-server.service`.
 
 ### 2. Firewall Ports (LAN Remote & Automatic Sync Discovery)
 
@@ -138,7 +138,7 @@ sudo ufw allow 8788/udp
 
 ### 3. LV2 Plugins
 
-RigFoundry dynamically loads `liblilv-0` at runtime when present — no compile-time dependency required:
+RigBuilder dynamically loads `liblilv-0` at runtime when present — no compile-time dependency required:
 
 - **Ubuntu / Ubuntu Studio**: `sudo apt install liblilv-0-0` (Ubuntu Studio ships with hundreds of LV2 plugins pre-installed)
 - **CachyOS / Arch**: `sudo pacman -S --needed lilv guitarix`
@@ -148,7 +148,7 @@ Scanned paths: `~/.lv2`, `/usr/lib/lv2`, `/usr/local/lib/lv2`, and `<data_dir>/p
 
 ### 4. Windows VST3 Plugins via `yabridge` (Optional)
 
-RigFoundry hosts native Linux VST3s (`~/.vst3`, `/usr/lib/vst3`) and bridged Windows VST3s via **yabridge**:
+RigBuilder hosts native Linux VST3s (`~/.vst3`, `/usr/lib/vst3`) and bridged Windows VST3s via **yabridge**:
 
 ```sh
 # On Arch / CachyOS:
@@ -161,13 +161,13 @@ To share a single `yabridge-host.exe` process across plugins, create `yabridge.t
 
 ```toml
 ["*"]
-group = "rigfoundry"
+group = "rigbuilder"
 ```
 
 ## Workspace Structure
 
 ```text
-RigFoundry/
+RigBuilder/
 ├── Cargo.toml                  # Rust workspace root
 ├── LICENSE                     # MIT License
 ├── rust-toolchain.toml         # Pinned Rust toolchain
@@ -200,7 +200,7 @@ RigFoundry/
 
 ## License & Third-Party Notices
 
-- RigFoundry's original source code is licensed under the **MIT License** — see [LICENSE](LICENSE).
+- RigBuilder's original source code is licensed under the **MIT License** — see [LICENSE](LICENSE).
 - **VST3 Hosting (`vendor/rack`)**: Built on `rack` (MIT / Apache-2.0). When built on desktop platforms with VST3 support enabled, `vendor/rack/build.rs` fetches the **Steinberg VST3 SDK** at build time, which is dual-licensed by Steinberg under **GPLv3** or the **Proprietary Steinberg VST3 License**. If you redistribute pre-compiled binaries built with VST3 support, you must comply with one of those two Steinberg license options.
 - **LV2 Hosting**: Dynamically loads `liblilv-0` (ISC License) at runtime if present on the host system.
 - **Third-Party Trademarks**: Audio plugin format and platform names referenced for technical compatibility (such as Audio Units, VST3, LV2, and Neural Amp Modeler) belong to their respective owners; no affiliation or endorsement is implied.

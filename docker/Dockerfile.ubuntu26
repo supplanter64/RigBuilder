@@ -78,7 +78,7 @@ ENV PKG_CONFIG_SYSROOT_DIR=/
 
 WORKDIR /src
 
-# Full desktop target (adds GTK3 + WebKit2GTK for Tauri rigfoundry-app)
+# Full desktop target (adds GTK3 + WebKit2GTK for Tauri rigbuilder-app)
 FROM server AS desktop
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
