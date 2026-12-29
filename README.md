@@ -122,7 +122,7 @@ Download `RigBuilder_<version>_x64-setup.exe` (NSIS per-user installer) or `.msi
 - [Rust toolchain](https://rustup.rs) (MSVC target `x86_64-pc-windows-msvc`, pinned via `rust-toolchain.toml`)
 - Visual Studio Build Tools (C++ Desktop workload) & CMake
 - Node.js 20+ & npm
-- Optional for ASIO support (`--features asio`): LLVM (`winget install LLVM.LLVM` with `LIBCLANG_PATH="C:\Program Files\LLVM\bin"`)
+- Optional for ASIO support (`--features asio`): [Steinberg ASIO SDK](https://www.steinberg.net/developers/) extracted to a local folder with `CPAL_ASIO_DIR` set to that folder, plus LLVM (`winget install LLVM.LLVM` with `LIBCLANG_PATH="C:\Program Files\LLVM\bin"`)
 
 ```powershell
 npm --prefix ui install

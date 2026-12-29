@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       enable_asio:
-        description: "Build with native ASIO + WASAPI audio support"
+        description: "Build with ASIO + WASAPI (requires CPAL_ASIO_DIR pointing to Steinberg ASIO SDK)"
         type: boolean
-        default: true
+        default: false
       release_tag:
         description: "Optional existing GitHub Release tag (e.g. v0.2.0-beta.13) to attach Windows installers to"
         type: string
@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
-      ENABLE_ASIO: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_asio == false && 'false' || 'true' }}
+      ENABLE_ASIO: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_asio == true && 'true' || 'false' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
