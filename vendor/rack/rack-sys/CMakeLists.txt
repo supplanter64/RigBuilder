@@ -150,6 +150,9 @@ if(UNIX AND NOT APPLE)
 endif()
 
 # Compiler warnings & MSVC C++20 compatibility
+if(WIN32)
+    target_compile_definitions(rack_sys PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+endif()
 if(MSVC)
     target_compile_options(rack_sys PRIVATE
         /EHsc
