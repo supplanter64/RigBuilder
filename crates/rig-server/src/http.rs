@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::CorsLayer;
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::services::ServeDir;
 use tracing::info;
 
 struct ApiError(anyhow::Error);
@@ -176,13 +176,50 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         if dir.exists() {
             let perform_html = dir.join("perform.html");
             let index_html = dir.join("index.html");
+            let index_for_root = index_html.clone();
+            let index_for_explicit = index_html.clone();
+            let perform_for_route = perform_html.clone();
+            let perform_for_explicit = perform_html.clone();
+            let index_for_fallback = index_html.clone();
             router = router
-                .route_service("/perform", ServeFile::new(perform_html))
-                .fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index_html)));
+                .route("/", get(move || serve_no_cache_html(index_for_root.clone())))
+                .route(
+                    "/index.html",
+                    get(move || serve_no_cache_html(index_for_explicit.clone())),
+                )
+                .route(
+                    "/perform",
+                    get(move || serve_no_cache_html(perform_for_route.clone())),
+                )
+                .route(
+                    "/perform.html",
+                    get(move || serve_no_cache_html(perform_for_explicit.clone())),
+                )
+                .fallback_service(
+                    ServeDir::new(dir).fallback(get(move || {
+                        serve_no_cache_html(index_for_fallback.clone())
+                    })),
+                );
         }
     }
 
     router
+}
+
+async fn serve_no_cache_html(path: PathBuf) -> Response {
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "no-cache"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Not Found").into_response(),
+    }
 }
 
 pub async fn serve(engine: Arc<RigEngine>, bind: SocketAddr, ui_dist_dir: Option<PathBuf>) -> anyhow::Result<()> {

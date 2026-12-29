@@ -399,14 +399,17 @@ async fn test_http_editor_perform_and_api_state() {
 
     let state_resp = http_get(addr, "/api/state").await;
     assert!(state_resp.starts_with("HTTP/1.1 200"), "state failed: {}", &state_resp[..state_resp.len().min(120)]);
+    assert!(state_resp.to_ascii_lowercase().contains("x-rigbuilder-server: 1"));
     assert!(state_resp.contains("\"rig\""));
 
     let root_resp = http_get(addr, "/").await;
     assert!(root_resp.starts_with("HTTP/1.1 200"), "root failed: {}", &root_resp[..root_resp.len().min(120)]);
+    assert!(root_resp.to_ascii_lowercase().contains("cache-control: no-cache"));
     assert!(root_resp.contains("RigBuilder"));
 
     let perf_resp = http_get(addr, "/perform").await;
     assert!(perf_resp.starts_with("HTTP/1.1 200"), "perform failed: {}", &perf_resp[..perf_resp.len().min(120)]);
+    assert!(perf_resp.to_ascii_lowercase().contains("cache-control: no-cache"));
     assert!(perf_resp.contains("performApp"));
 
     server.abort();
