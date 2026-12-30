@@ -192,6 +192,16 @@ To share a single `yabridge-host.exe` process across plugins, create `yabridge.t
 group = "rigbuilder"
 ```
 
+### 5. Safe Headless Reboot & Power Off (Linux Only)
+
+On Linux hosts (Raspberry Pi OS, Ubuntu Studio, CachyOS), RigBuilder exposes **↻ Reboot Host** and **⏻ Power Off** controls in the Settings menu, Audio Settings modal, and Performance Mode (`⏻` button) — hidden on macOS and Windows. Before shutting down, RigBuilder flushes pending drafts, stops audio, and runs `sync` to protect the SD card / SSD.
+
+- **Raspberry Pi OS**: Works out of the box via passwordless `sudo`.
+- **Ubuntu Studio / Headless Mini PCs (without passwordless sudo)**: Allow `systemctl reboot` / `systemctl poweroff` cleanly via a single sudoers drop-in:
+  ```sh
+  echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot" | sudo tee /etc/sudoers.d/rigbuilder-power && sudo chmod 440 /etc/sudoers.d/rigbuilder-power
+  ```
+
 ## Workspace Structure
 
 ```text

@@ -214,6 +214,8 @@ pub struct FullStateDto {
     pub clipboard_plugin_name: Option<String>,
     #[serde(default)]
     pub block_presets: Vec<BlockPresetSummary>,
+    #[serde(default)]
+    pub host_power_controls: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -979,6 +981,7 @@ impl RigEngine {
             clipboard_plugin_uid,
             clipboard_plugin_name,
             block_presets,
+            host_power_controls: cfg!(target_os = "linux"),
         }
     }
 

@@ -126,6 +126,8 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/audio/stop", post(stop_audio))
         .route("/api/system/restart", post(restart_system))
         .route("/api/system/stop", post(stop_system))
+        .route("/api/system/host/reboot", post(reboot_host))
+        .route("/api/system/host/poweroff", post(poweroff_host))
         .route("/api/audio/tuner", post(set_tuner))
         .route("/api/audio/spectrum", post(set_spectrum))
         .route("/api/audio/cpu-profiler", post(set_cpu_profiler))
@@ -1264,6 +1266,84 @@ async fn stop_system(State(eng): State<Arc<RigEngine>>) -> ApiResult {
         std::process::exit(0);
     });
     Ok(Json(json!({ "ok": true, "stopping": true })))
+}
+
+async fn reboot_host(State(eng): State<Arc<RigEngine>>) -> ApiResult {
+    trigger_host_power(eng, "reboot")
+}
+
+async fn poweroff_host(State(eng): State<Arc<RigEngine>>) -> ApiResult {
+    trigger_host_power(eng, "poweroff")
+}
+
+fn trigger_host_power(eng: Arc<RigEngine>, action: &'static str) -> ApiResult {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (eng, action);
+        return Err(ApiError(anyhow::anyhow!(
+            "Host reboot/poweroff is only supported on Linux"
+        )));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        info!("Initiating clean Linux host {} via UI request", action);
+        eng.flush_pending_draft(true);
+        std::thread::spawn(move || {
+            use std::process::{Command, Stdio};
+            // Allow axum to flush the HTTP 200 response back to the browser/iPad first.
+            std::thread::sleep(Duration::from_millis(200));
+            let _ = eng.stop_audio();
+            std::thread::sleep(Duration::from_millis(150));
+            // Flush filesystem caches before signaling systemd/kernel to power off or reboot.
+            let _ = Command::new("sync")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+
+            let sbin_bin = if action == "reboot" { "/sbin/reboot" } else { "/sbin/poweroff" };
+            let candidates: [&[&str]; 4] = [
+                &["systemctl", action],
+                &["sudo", "-n", "systemctl", action],
+                &["sudo", "-n", sbin_bin],
+                &["loginctl", action],
+            ];
+            for cmd_args in candidates {
+                let Some((prog, rest)) = cmd_args.split_first() else {
+                    continue;
+                };
+                match Command::new(prog)
+                    .args(rest)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                {
+                    Ok(st) if st.success() => {
+                        info!("Host {} command succeeded: {:?}", action, cmd_args);
+                        return;
+                    }
+                    Ok(st) => {
+                        tracing::warn!(
+                            "Host {} command {:?} exited with status {}",
+                            action,
+                            cmd_args,
+                            st
+                        );
+                    }
+                    Err(e) => {
+                        tracing::warn!("Host {} command {:?} failed: {}", action, cmd_args, e);
+                    }
+                }
+            }
+            tracing::error!(
+                "Unable to execute host {}: configure polkit or passwordless sudo for systemctl {}",
+                action,
+                action
+            );
+        });
+        Ok(Json(json!({ "ok": true, "action": action })))
+    }
 }
 
 #[derive(Deserialize)]

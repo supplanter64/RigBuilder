@@ -1,6 +1,6 @@
 import { apiPost, connectWs, getState } from "./api/client";
 import { escapeHtml } from "./knobs";
-import { isGlobalEqOpen, openAssignModal, openGlobalEqModal, updateGlobalEqSpectrum } from "./modals";
+import { isGlobalEqOpen, openAssignModal, openGlobalEqModal, openHostPowerModal, updateGlobalEqSpectrum } from "./modals";
 import { TunerOverlay } from "./tuner";
 import { slotDisplayName, type ExpressionPedalAssignment, type FullStateDto, type TelemetryFrame } from "./types";
 
@@ -121,6 +121,7 @@ function render() {
           </button>
           <button type="button" class="btn" id="perfTheme">◐</button>
           <button type="button" class="btn ${isLearningTuner ? "warn-pill" : tuner.isOpen() ? "active-pill" : ""}" id="perfTuner" title="Chromatic Tuner (T) · Right-click to MIDI Learn">${isLearningTuner ? "Tuner (MIDI…)" : "Tuner"}</button>
+          ${s.host_power_controls ? `<button type="button" class="btn danger" id="perfPower" title="Reboot or Power Off Host">⏻</button>` : ""}
           <span class="conn-pill ${wsConnected ? "" : "off"}" id="perfConn">
             <span class="dot"></span>
             <span id="perfLiveText">${escapeHtml(lastPerfLiveText)}</span>
@@ -266,6 +267,9 @@ function render() {
     const order = ["dark", "contrast", "sunlight"];
     const next = order[(order.indexOf(s.config.theme || "dark") + 1) % order.length];
     apiPost("/api/config/theme", { theme: next });
+  });
+  document.getElementById("perfPower")?.addEventListener("click", () => {
+    openHostPowerModal();
   });
 
   document.querySelectorAll<HTMLButtonElement>(".fs-pad").forEach((pad) => {

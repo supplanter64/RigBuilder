@@ -185,6 +185,39 @@ export async function restartRigBuilder(): Promise<void> {
   showToast("RigBuilder is still restarting — click Retry or reload", false);
 }
 
+export async function rebootHostDevice(): Promise<void> {
+  showToast("Rebooting host safely… waiting for reconnect", true);
+  try {
+    await apiPost<{ ok: boolean; action: string }>("/api/system/host/reboot", {});
+  } catch {
+    // Host may drop connection immediately
+  }
+  const deadline = Date.now() + 90_000;
+  await new Promise((r) => window.setTimeout(r, 8000));
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${BASE}/api/state`, { cache: "no-store" });
+      if (res.ok) {
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // Still rebooting
+    }
+    await new Promise((r) => window.setTimeout(r, 1500));
+  }
+  showToast("Host is still rebooting — reload once it is back online", false);
+}
+
+export async function powerOffHostDevice(): Promise<void> {
+  try {
+    await apiPost<{ ok: boolean; action: string }>("/api/system/host/poweroff", {});
+    showToast("Shutting down host safely — wait ~15 s before unplugging power", true);
+  } catch {
+    showToast("Power off requested — wait ~15 s before unplugging power", true);
+  }
+}
+
 export async function uploadTestWav(file: File, play = true): Promise<{ ok: boolean; path: string }> {
   const qs = new URLSearchParams({ name: file.name, play: play ? "true" : "false" });
   const res = await fetch(`${BASE}/api/audio/test-wav-upload?${qs.toString()}`, {

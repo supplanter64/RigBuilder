@@ -1,4 +1,4 @@
-import { apiPost, connectWs, getIrFiles, getState, renameDiFile, restartAudioEngine, restartRigBuilder, showToast, type CaptureFileEntry, type CaptureKind } from "./api/client";
+import { apiPost, connectWs, getIrFiles, getState, powerOffHostDevice, rebootHostDevice, renameDiFile, restartAudioEngine, restartRigBuilder, showToast, type CaptureFileEntry, type CaptureKind } from "./api/client";
 import { isSlotInsideSplit, renderSignalChain, type ChainSelection } from "./chain";
 import { blockAccentColor, blockGlyphSvg, CATEGORY_LABEL } from "./icons";
 import { createChoiceControl, createKnobControl, createToggleControl, escapeHtml, isAnyControlDragging, isRichDisplayString, onAllDragsEnded, parseLinear, parsePan, parsePercent, type KnobElement } from "./knobs";
@@ -1733,6 +1733,17 @@ function render() {
                   <button type="button" class="btn danger" id="lanRestartAppBtn" style="font-size:12px;padding:5px 9px" title="Restart the RigBuilder process cleanly">⟳ Restart RigBuilder</button>
                 </div>
               </div>
+              ${
+                s.host_power_controls
+                  ? `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap">
+                      <span style="color:var(--muted)">Device Power</span>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="btn danger" id="lanRebootHostBtn" style="font-size:12px;padding:5px 9px" title="Safely flush disks and reboot this Linux host">↻ Reboot Host</button>
+                        <button type="button" class="btn danger" id="lanPowerOffHostBtn" style="font-size:12px;padding:5px 9px" title="Safely flush disks and shut down this Linux host">⏻ Power Off</button>
+                      </div>
+                    </div>`
+                  : ""
+              }
             </div>
           </div>
         </div>
@@ -1802,6 +1813,14 @@ function render() {
                 <button type="button" class="btn" id="lanRestartAudioBtn" style="font-size:11px;padding:4px 8px">↻ Audio</button>
                 <button type="button" class="btn danger" id="lanRestartAppBtn" style="font-size:11px;padding:4px 8px">⟳ Restart</button>
               </div>
+              ${
+                s.host_power_controls
+                  ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
+                      <button type="button" class="btn danger" id="lanRebootHostBtn" style="font-size:11px;padding:4px 8px;flex:1" title="Safely flush disks and reboot this Linux host">↻ Reboot Host</button>
+                      <button type="button" class="btn danger" id="lanPowerOffHostBtn" style="font-size:11px;padding:4px 8px;flex:1" title="Safely flush disks and shut down this Linux host">⏻ Power Off</button>
+                    </div>`
+                  : ""
+              }
             </div>
           </div>
         </div>`
@@ -3548,6 +3567,28 @@ function wireHeaderEvents(s: FullStateDto) {
       "Restart the RigBuilder server/app cleanly? Audio will pause briefly while it reconnects.",
       { confirmText: "Restart", danger: true },
       () => restartRigBuilder(),
+    );
+  });
+
+  document.getElementById("lanRebootHostBtn")?.addEventListener("click", () => {
+    setOpenPop(null);
+    render();
+    openConfirmModal(
+      "Reboot Linux Host",
+      "Safely stop audio, flush unsaved drafts, and reboot this device? RigBuilder will reconnect automatically once it finishes booting.",
+      { confirmText: "Reboot", danger: true },
+      () => rebootHostDevice(),
+    );
+  });
+
+  document.getElementById("lanPowerOffHostBtn")?.addEventListener("click", () => {
+    setOpenPop(null);
+    render();
+    openConfirmModal(
+      "Power Off Linux Host",
+      "Safely stop audio, flush disks, and shut down this device? Wait ~15 seconds after confirming before unplugging power.",
+      { confirmText: "Power Off", danger: true },
+      () => powerOffHostDevice(),
     );
   });
 

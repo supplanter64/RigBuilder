@@ -442,4 +442,5 @@ export interface FullStateDto {
   clipboard_plugin_uid?: string | null;
   clipboard_plugin_name?: string | null;
   block_presets?: BlockPresetSummary[];
+  host_power_controls?: boolean;
 }

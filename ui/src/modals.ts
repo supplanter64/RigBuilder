@@ -10,6 +10,8 @@ import {
   getState,
   importCaptureFolder,
   pickFolder,
+  powerOffHostDevice,
+  rebootHostDevice,
   restartAudioEngine,
   restartRigBuilder,
   renameDiFile,
@@ -907,6 +909,12 @@ export function openAudioSettingsModal(initialState: FullStateDto) {
             <button type="button" class="btn" id="audRestart" title="Tear down and re-open audio streams">↻ Restart Audio</button>
             <button type="button" class="btn danger" id="audStop">Stop Audio</button>
             <button type="button" class="btn danger" id="audRestartApp" title="Restart the RigBuilder server/app process">⟳ Restart App</button>
+            ${
+              initialState.host_power_controls
+                ? `<button type="button" class="btn danger" id="audRebootHost" title="Safely flush disks and reboot this Linux host">↻ Reboot Host</button>
+                   <button type="button" class="btn danger" id="audPowerOffHost" title="Safely flush disks and power off this Linux host">⏻ Power Off</button>`
+                : ""
+            }
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn" data-cancel>Cancel</button>
@@ -933,6 +941,24 @@ export function openAudioSettingsModal(initialState: FullStateDto) {
           "Restart the RigBuilder server/app cleanly? Audio will pause briefly while it reconnects.",
           { confirmText: "Restart", danger: true },
           () => restartRigBuilder(),
+        );
+      });
+      body.querySelector("#audRebootHost")?.addEventListener("click", () => {
+        close();
+        openConfirmModal(
+          "Reboot Linux Host",
+          "Safely stop audio, flush unsaved drafts, and reboot this device? RigBuilder will reconnect automatically once it finishes booting.",
+          { confirmText: "Reboot", danger: true },
+          () => rebootHostDevice(),
+        );
+      });
+      body.querySelector("#audPowerOffHost")?.addEventListener("click", () => {
+        close();
+        openConfirmModal(
+          "Power Off Linux Host",
+          "Safely stop audio, flush disks, and shut down this device? Wait ~15 seconds after confirming before unplugging power.",
+          { confirmText: "Power Off", danger: true },
+          () => powerOffHostDevice(),
         );
       });
       const updateLatencyLabels = () => {
@@ -6758,4 +6784,39 @@ export function openSyncModal(s: FullStateDto, onSynced?: () => void) {
     true,
     "rigbuilder.modalSize.sync",
   );
+}
+
+/** Linux-only host power modal (used from Performance Mode to safely reboot or power off a Pi / Mini PC). */
+export function openHostPowerModal() {
+  openModalShell("Device Power (Linux Host)", (body, close) => {
+    body.innerHTML = `
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:14px">
+        Safely stops audio, flushes unsaved drafts and filesystem buffers, then reboots or powers off the Linux host so the SD card / SSD cannot be corrupted.
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end">
+        <button type="button" class="btn" data-cancel>Cancel</button>
+        <button type="button" class="btn danger" id="hpRebootBtn">↻ Reboot Host</button>
+        <button type="button" class="btn danger" id="hpPowerOffBtn">⏻ Power Off Host</button>
+      </div>
+    `;
+    body.querySelector("[data-cancel]")?.addEventListener("click", close);
+    body.querySelector("#hpRebootBtn")?.addEventListener("click", () => {
+      close();
+      openConfirmModal(
+        "Reboot Linux Host",
+        "Safely stop audio, flush unsaved drafts, and reboot this device? RigBuilder will reconnect automatically once it finishes booting.",
+        { confirmText: "Reboot", danger: true },
+        () => rebootHostDevice(),
+      );
+    });
+    body.querySelector("#hpPowerOffBtn")?.addEventListener("click", () => {
+      close();
+      openConfirmModal(
+        "Power Off Linux Host",
+        "Safely stop audio, flush disks, and shut down this device? Wait ~15 seconds after confirming before unplugging power.",
+        { confirmText: "Power Off", danger: true },
+        () => powerOffHostDevice(),
+      );
+    });
+  }, false);
 }
