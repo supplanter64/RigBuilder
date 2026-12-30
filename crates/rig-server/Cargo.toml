@@ -4,10 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[features]
-default = []
-asio = ["rig-audio/asio"]
-
 [dependencies]
 rig-core = { path = "../rig-core" }
 rig-dsp = { path = "../rig-dsp" }

@@ -14,6 +14,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex as StdMutex, OnceLock};
+#[cfg_attr(not(unix), allow(unused_imports))]
 use tracing::{debug, info, warn};
 
 // ---- Standard LV2 URIs ----

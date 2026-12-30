@@ -105,31 +105,30 @@ cargo build --release --bin rig-scan --bin rig-server
 cargo test --workspace
 ```
 
-## Windows 10 / 11 Setup (x86_64)
+## Windows 10 / 11 Setup (x86_64 & ARM64)
 
-RigBuilder runs natively on **Windows 10 (1809+)** and **Windows 11** with **WASAPI** and optional **ASIO** low-latency audio drivers, crash-isolated **VST3** scanning (`C:\Program Files\Common Files\VST3`, `%LOCALAPPDATA%\Programs\Common\VST3`, and `%APPDATA%\RigBuilder\plugins\vst3`), MIDI via WinMM, and Edge WebView2 (auto-bootstrapped on Windows 10 if not yet installed).
+RigBuilder runs natively on **Windows 10 (1809+)** and **Windows 11** with a built-in, zero-SDK **synchronous full-duplex ASIO 2.3** engine (`~2.7–5.3 ms` round-trip at `64–128` samples) plus **WASAPI** fallback, crash-isolated **VST3** scanning (`C:\Program Files\Common Files\VST3`, `%LOCALAPPDATA%\Programs\Common\VST3`, and `%APPDATA%\RigBuilder\plugins\vst3`), MIDI via WinMM, and Edge WebView2 (auto-bootstrapped on Windows 10 if not yet installed).
 
 ### Install via Pre-Built Installer
 
-Download `RigBuilder_<version>_x64-setup.exe` (NSIS per-user installer) or the portable `RigBuilder_<version>_windows_x86_64_server.zip` from [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest) (built automatically by `.github/workflows/build-windows.yml`).
+Download `RigBuilder_<version>_x64-setup.exe` (NSIS per-user installer), `RigBuilder_<version>_windows_x86_64_server.zip`, or `RigBuilder_<version>_windows_arm64.zip` from [GitHub Releases](https://github.com/supplanter64/RigBuilder/releases/latest) (x64 builds are published automatically by `.github/workflows/build-windows.yml`).
 
-- **Audio Interface**: Choose your interface's **`ASIO: <Driver Name>`** entry in **Audio Settings** for lowest round-trip latency, or fall back to standard **WASAPI** devices.
+- **Audio Interface (Recommended: ASIO)**: Choose your interface's **`ASIO: <Driver Name>`** entry in **Audio Settings** (discovered automatically from `HKLM\SOFTWARE\ASIO`) for single-callback full-duplex low latency, or fall back to standard **WASAPI** devices.
 - **LAN Remote Firewall**: When prompted by Windows Defender Firewall on first launch, allow RigBuilder on **Private networks** (TCP `8787` for the Web UI/sync and UDP `8788` for LAN peer discovery).
 
 ### Build from Source on Windows 10 / 11
 
 #### Prerequisites
-- [Rust toolchain](https://rustup.rs) (MSVC target `x86_64-pc-windows-msvc`, pinned via `rust-toolchain.toml`)
+- [Rust toolchain](https://rustup.rs) (MSVC target `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`, pinned via `rust-toolchain.toml`)
 - Visual Studio Build Tools (C++ Desktop workload) & CMake
-- Node.js 20+ & npm
-- Optional for ASIO support (`--features asio`): [Steinberg ASIO SDK](https://www.steinberg.net/developers/) extracted to a local folder with `CPAL_ASIO_DIR` set to that folder, plus LLVM (`winget install LLVM.LLVM` with `LIBCLANG_PATH="C:\Program Files\LLVM\bin"`)
+- Node.js 20+ & npm (no external ASIO SDK or LLVM required — native ASIO 2.3 support is built in)
 
 ```powershell
 npm --prefix ui install
 npm --prefix ui run build
 cargo build --release --bin rig-scan
 Copy-Item -Force target\release\rig-scan.exe src-tauri\binaries\rig-scan-x86_64-pc-windows-msvc.exe
-# Build desktop NSIS installer (add `-- --features asio` for ASIO support):
+# Build desktop NSIS installer (includes built-in native ASIO + WASAPI):
 .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
 ```
 

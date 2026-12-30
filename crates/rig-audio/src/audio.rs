@@ -59,6 +59,7 @@ pub struct AudioEngineHandle {
     sample_rate: AtomicU32,
     buffer_size: AtomicU32,
     periods: AtomicU32,
+    latency_frames: AtomicU32,
     running: AtomicBool,
     faulted: AtomicBool,
     test_tone: AtomicBool,
@@ -70,7 +71,7 @@ pub struct AudioEngineHandle {
 }
 
 impl AudioEngineHandle {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn new_with(
         cmd_tx: Producer<DspCommand>,
         telemetry: Arc<SharedTelemetry>,
@@ -86,6 +87,7 @@ impl AudioEngineHandle {
             sample_rate: AtomicU32::new(sample_rate),
             buffer_size: AtomicU32::new(buffer_size),
             periods: AtomicU32::new(periods.max(2)),
+            latency_frames: AtomicU32::new(0),
             running: AtomicBool::new(running),
             faulted: AtomicBool::new(false),
             test_tone: AtomicBool::new(false),
@@ -97,7 +99,13 @@ impl AudioEngineHandle {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[allow(dead_code)]
+    pub(crate) fn set_latency_frames(&self, frames: u32) {
+        self.latency_frames.store(frames, Ordering::Relaxed);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn set_stopped(&self) {
         self.running.store(false, Ordering::Relaxed);
     }
@@ -196,14 +204,16 @@ impl AudioEngineHandle {
 
     pub fn latency_ms(&self) -> f32 {
         let sr = self.sample_rate() as f32;
-        let bs = self.buffer_size() as f32;
-        let p = self.periods() as f32;
-        if sr > 0.0 {
-            // Round-trip estimate: buffer_size * periods
-            (bs * p / sr) * 1000.0
-        } else {
-            0.0
+        if sr <= 0.0 {
+            return 0.0;
         }
+        let exact = self.latency_frames.load(Ordering::Relaxed);
+        let total_frames = if exact > 0 {
+            exact as f32
+        } else {
+            self.buffer_size() as f32 * self.periods() as f32
+        };
+        (total_frames / sr) * 1000.0
     }
 }
 
@@ -282,38 +292,18 @@ impl AudioEngine {
             let mut inputs: Vec<AudioDeviceInfo> = Vec::new();
             let mut outputs: Vec<AudioDeviceInfo> = Vec::new();
 
-            #[cfg(all(target_os = "windows", feature = "asio"))]
-            let mut has_asio = false;
-            #[cfg(all(target_os = "windows", feature = "asio"))]
-            if let Ok(asio_host) = cpal::host_from_id(cpal::HostId::Asio) {
-                if let Ok(devs) = asio_host.devices() {
-                    for dev in devs {
-                        let Ok(raw_name) = dev.name() else { continue };
-                        let tagged = format!("ASIO: {}", raw_name);
-                        if let Ok(cfg) = dev.default_input_config() {
-                            inputs.push(AudioDeviceInfo {
-                                is_default: !has_asio,
-                                name: tagged.clone(),
-                                channels: cfg.channels(),
-                                supported_sample_rates: vec![44100, 48000, 88200, 96000],
-                            });
-                        }
-                        if let Ok(cfg) = dev.default_output_config() {
-                            outputs.push(AudioDeviceInfo {
-                                is_default: !has_asio,
-                                name: tagged,
-                                channels: cfg.channels(),
-                                supported_sample_rates: vec![44100, 48000, 88200, 96000],
-                            });
-                            has_asio = true;
-                        }
-                    }
-                }
-            }
+            #[cfg(target_os = "windows")]
+            let has_asio = {
+                let (asio_in, asio_out) = crate::win_asio::enumerate_asio_devices();
+                let found = !asio_out.is_empty();
+                inputs.extend(asio_in);
+                outputs.extend(asio_out);
+                found
+            };
 
-            #[cfg(all(target_os = "windows", feature = "asio"))]
+            #[cfg(target_os = "windows")]
             let allow_default_fallback = !has_asio;
-            #[cfg(not(all(target_os = "windows", feature = "asio")))]
+            #[cfg(not(target_os = "windows"))]
             let allow_default_fallback = true;
 
             let default_in = host.default_input_device().and_then(|d| d.name().ok());
@@ -374,6 +364,31 @@ impl AudioEngine {
                     handle,
                 });
             }
+        }
+
+        // On Windows, route `ASIO: <Driver>` through our native zero-SDK synchronous
+        // full-duplex ASIO 2.3 backend (zero software ring buffer, ~2.7-5.3 ms RT).
+        #[cfg(target_os = "windows")]
+        if let Some(driver_name) = cfg
+            .output_device
+            .as_deref()
+            .and_then(crate::win_asio::extract_asio_driver_name)
+            .or_else(|| {
+                cfg.input_device
+                    .as_deref()
+                    .and_then(crate::win_asio::extract_asio_driver_name)
+            })
+            .map(|s| s.to_string())
+        {
+            let want_input = cfg.input_device.is_some();
+            let (handle, stop_flag, join_handle) =
+                crate::win_asio::start_asio_duplex(cfg, driver_name, want_input)?;
+            return Ok(Self {
+                stop_tx: None,
+                stop_flag: Some(stop_flag),
+                join_handle: Some(join_handle),
+                handle,
+            });
         }
 
         let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<Arc<AudioEngineHandle>>>();
@@ -444,6 +459,7 @@ impl AudioEngine {
             sample_rate: AtomicU32::new(sample_rate),
             buffer_size: AtomicU32::new(buffer_size),
             periods: AtomicU32::new(2),
+            latency_frames: AtomicU32::new(0),
             running: AtomicBool::new(false),
             faulted: AtomicBool::new(false),
             test_tone: AtomicBool::new(false),
@@ -470,31 +486,12 @@ fn start_streams_on_current_thread(
         .as_deref()
         .ok_or_else(|| anyhow!("No audio output device selected"))?;
 
-    #[cfg(all(target_os = "windows", feature = "asio"))]
-    let (host, out_name, in_name_stripped) = if let Some(asio_out) = raw_out_name.strip_prefix("ASIO: ") {
-        let asio_host = cpal::host_from_id(cpal::HostId::Asio)
-            .map_err(|e| anyhow!("ASIO host unavailable: {}", e))?;
-        let in_stripped = cfg
-            .input_device
-            .as_deref()
-            .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string());
-        (asio_host, asio_out.to_string(), in_stripped)
-    } else {
-        let in_stripped = cfg
-            .input_device
-            .as_deref()
-            .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string());
-        (cpal::default_host(), raw_out_name.to_string(), in_stripped)
-    };
-
-    #[cfg(not(all(target_os = "windows", feature = "asio")))]
-    let (host, out_name, in_name_stripped) = (
-        cpal::default_host(),
-        raw_out_name.strip_prefix("ASIO: ").unwrap_or(raw_out_name).to_string(),
-        cfg.input_device
-            .as_deref()
-            .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string()),
-    );
+    let host = cpal::default_host();
+    let out_name = raw_out_name.strip_prefix("ASIO: ").unwrap_or(raw_out_name).to_string();
+    let in_name_stripped = cfg
+        .input_device
+        .as_deref()
+        .map(|n| n.strip_prefix("ASIO: ").unwrap_or(n).to_string());
 
     // Match by device name via `host.devices()` FIRST without calling `output_devices()` /
     // `input_devices()`, because cpal's filtered iterators probe *every* CoreAudio device
@@ -543,6 +540,7 @@ fn start_streams_on_current_thread(
         sample_rate: AtomicU32::new(sample_rate),
         buffer_size: AtomicU32::new(buffer_size),
         periods: AtomicU32::new(2),
+        latency_frames: AtomicU32::new(0),
         running: AtomicBool::new(false),
         faulted: AtomicBool::new(false),
         test_tone: AtomicBool::new(false),
@@ -731,9 +729,9 @@ impl OutputCallbackState {
                 self.test_guitar
                     .render(style, &mut self.il[..frames], &mut self.ir[..frames]);
             }
-            // Keep a full 2-block cushion queued in the live input ring so stopping
-            // a DI loop transitions back to live guitar without an immediate underrun.
-            let keep_queued = frames * 2;
+            // Keep a tight 1-block cushion queued in the live input ring so stopping
+            // a DI loop transitions back to live guitar without extra software latency.
+            let keep_queued = frames;
             while self.cl.slots() > keep_queued {
                 let _ = self.cl.pop();
             }
@@ -742,11 +740,11 @@ impl OutputCallbackState {
             }
         } else {
             self.test_guitar.mark_stopped();
-            // Adapt ring-buffer high-water mark to actual input callback chunk size so
-            // input/output buffer size mismatches never discard valid audio frames.
+            // Keep software ring-buffer latency tight (1-block cushion, trim above 2 blocks)
+            // while adapting to actual input callback chunk size (e.g. WASAPI shared chunks).
             let in_chunk = self.in_chunk_cb.load(Ordering::Relaxed).max(frames);
-            let target_queued = (frames * 2).max(in_chunk);
-            let high_water = target_queued + (frames * 4).max(in_chunk);
+            let target_queued = frames.max(in_chunk);
+            let high_water = target_queued + frames.max(in_chunk);
             if self.cl.slots() > high_water {
                 while self.cl.slots() > target_queued {
                     let _ = self.cl.pop();

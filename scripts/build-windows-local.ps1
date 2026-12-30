@@ -1,7 +1,6 @@
 param(
     [string]$Target = "aarch64-pc-windows-msvc",
-    [switch]$SkipTests,
-    [switch]$EnableAsio
+    [switch]$SkipTests
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,15 +51,8 @@ if (-not $SkipTests -and $Target -eq "aarch64-pc-windows-msvc") {
 }
 
 Write-Host "==> [3/4] Building rig-server.exe & rigbuilder-app.exe ($Target)..."
-if ($EnableAsio) {
-    cargo +1.96 build --release --target $Target --bin rig-server --features rig-server/asio
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    cargo +1.96 build --release --target $Target --bin rigbuilder-app --features rigbuilder-app/asio
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-} else {
-    cargo +1.96 build --release --target $Target --bin rig-server --bin rigbuilder-app
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
+cargo +1.96 build --release --target $Target --bin rig-server --bin rigbuilder-app
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> [4/4] Packaging portable Windows $archLabel ZIP..."
 $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value

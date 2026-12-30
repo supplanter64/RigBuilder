@@ -1200,6 +1200,7 @@ async fn restart_system(State(eng): State<Arc<RigEngine>>) -> ApiResult {
     let raw_exe = std::env::current_exe().map_err(anyhow::Error::from)?;
     let exe_str = raw_exe.to_string_lossy();
     let exe = std::path::PathBuf::from(exe_str.strip_suffix(" (deleted)").unwrap_or(&exe_str));
+    #[cfg_attr(target_os = "windows", allow(unused_variables))]
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     info!("Restarting RigBuilder process via UI request ({})", exe.display());
     std::thread::spawn(move || {

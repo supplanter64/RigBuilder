@@ -3,10 +3,6 @@ name: Build Windows (x86_64)
 on:
   workflow_dispatch:
     inputs:
-      enable_asio:
-        description: "Build with ASIO + WASAPI (requires CPAL_ASIO_DIR pointing to Steinberg ASIO SDK)"
-        type: boolean
-        default: false
       release_tag:
         description: "Optional existing GitHub Release tag (e.g. v0.2.0-beta.13) to attach Windows installers to"
         type: string
@@ -24,7 +20,6 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
-      ENABLE_ASIO: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_asio == true && 'true' || 'false' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,18 +43,6 @@ jobs:
           npm --prefix ui ci
           npm --prefix ui run build
 
-      - name: Configure LLVM/Clang for optional ASIO SDK bindings
-        if: env.ENABLE_ASIO == 'true'
-        shell: pwsh
-        run: |
-          $llvmBin = "C:\Program Files\LLVM\bin"
-          if (Test-Path $llvmBin) {
-            "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-            Write-Host "LIBCLANG_PATH set to $llvmBin"
-          } else {
-            Write-Warning "LLVM not found at $llvmBin; asio-sys may require clang"
-          }
-
       - name: Build rig-scan.exe sidecar (required by tauri-build)
         shell: pwsh
         run: |
@@ -67,32 +50,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path "src-tauri/binaries" | Out-Null
           Copy-Item -Force "target/release/rig-scan.exe" "src-tauri/binaries/rig-scan-x86_64-pc-windows-msvc.exe"
 
-      - name: Run workspace test suite (Windows native)
+      - name: Run workspace test suite (Windows native, incl. ASIO ABI tests)
         shell: pwsh
-        run: |
-          if ($env:ENABLE_ASIO -eq "true") {
-            cargo test --workspace --features rig-audio/asio
-          } else {
-            cargo test --workspace
-          }
+        run: cargo test --workspace
 
-      - name: Build standalone rig-server.exe
+      - name: Build standalone rig-server.exe (native ASIO + WASAPI)
         shell: pwsh
-        run: |
-          if ($env:ENABLE_ASIO -eq "true") {
-            cargo build --release --bin rig-server --features rig-server/asio
-          } else {
-            cargo build --release --bin rig-server
-          }
+        run: cargo build --release --bin rig-server
 
-      - name: Build RigBuilder Windows installer (NSIS .exe)
+      - name: Build RigBuilder Windows installer (NSIS .exe, native ASIO + WASAPI)
         shell: pwsh
-        run: |
-          if ($env:ENABLE_ASIO -eq "true") {
-            .\ui\node_modules\.bin\tauri.cmd build --bundles nsis -- --features asio
-          } else {
-            .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
-          }
+        run: .\ui\node_modules\.bin\tauri.cmd build --bundles nsis
 
       - name: Package standalone rig-server ZIP & collect installers
         shell: pwsh

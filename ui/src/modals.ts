@@ -950,7 +950,26 @@ export function openAudioSettingsModal(initialState: FullStateDto) {
           opt.textContent = `${b} samples (~${(((b * pVal) / srVal) * 1000).toFixed(1)} ms)`;
         }
       };
-      body.querySelector("#audOut")?.addEventListener("change", updateLatencyLabels);
+      const syncAsioPair = (sourceId: "#audIn" | "#audOut", targetId: "#audIn" | "#audOut") => {
+        const srcSel = body.querySelector(sourceId) as HTMLSelectElement | null;
+        const dstSel = body.querySelector(targetId) as HTMLSelectElement | null;
+        if (!srcSel || !dstSel) return;
+        const val = srcSel.value;
+        if (val.startsWith("ASIO: ")) {
+          const hasMatch = Array.from(dstSel.options).some((o) => o.value === val);
+          if (hasMatch && dstSel.value !== val) {
+            dstSel.value = val;
+          }
+        }
+      };
+      body.querySelector("#audOut")?.addEventListener("change", () => {
+        syncAsioPair("#audOut", "#audIn");
+        updateLatencyLabels();
+      });
+      body.querySelector("#audIn")?.addEventListener("change", () => {
+        syncAsioPair("#audIn", "#audOut");
+        updateLatencyLabels();
+      });
       body.querySelector("#audSr")?.addEventListener("change", updateLatencyLabels);
       body.querySelector("#audPeriods")?.addEventListener("change", updateLatencyLabels);
       updateLatencyLabels();
