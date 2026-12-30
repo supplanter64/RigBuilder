@@ -317,8 +317,8 @@ impl PluginInstance for Vst3Plugin {
         }
 
         unsafe {
-            let mut name = vec![0i8; 256];
-            let mut unit = vec![0i8; 32];
+            let mut name = vec![0 as std::os::raw::c_char; 256];
+            let mut unit = vec![0 as std::os::raw::c_char; 32];
             let mut min = 0.0f32;
             let mut max = 0.0f32;
             let mut default_value = 0.0f32;
@@ -371,7 +371,7 @@ impl PluginInstance for Vst3Plugin {
         unsafe {
             let mut kind: u8 = 0;
             let mut step_count: u32 = 0;
-            let mut buf = vec![0i8; 8192];
+            let mut buf = vec![0 as std::os::raw::c_char; 8192];
             let rc = ffi::rack_vst3_plugin_parameter_metadata(
                 self.inner.as_ptr(),
                 index as u32,
@@ -400,7 +400,7 @@ impl PluginInstance for Vst3Plugin {
             return None;
         }
         unsafe {
-            let mut buf = vec![0i8; 256];
+            let mut buf = vec![0 as std::os::raw::c_char; 256];
             let rc = ffi::rack_vst3_plugin_parameter_format_value(
                 self.inner.as_ptr(),
                 index as u32,
@@ -534,7 +534,7 @@ impl PluginInstance for Vst3Plugin {
         }
 
         unsafe {
-            let mut name = vec![0i8; 256];
+            let mut name = vec![0 as std::os::raw::c_char; 256];
             let mut preset_number: i32 = 0;
 
             let result = ffi::rack_vst3_plugin_get_preset_info(

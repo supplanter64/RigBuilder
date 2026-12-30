@@ -200,7 +200,8 @@ RigBuilder/
 ├── LICENSE                     # MIT License
 ├── rust-toolchain.toml         # Pinned Rust toolchain
 ├── assets/starter/             # Bundled first-launch starter NAM captures, cab IRs, reverb IRs & DI loops
-├── scripts/deploy-linux.sh     # Docker cross-compile & SSH/rsync Linux deploy script
+├── scripts/deploy-linux.sh     # Docker cross-compile & SSH/rsync Linux x86_64 deploy script
+├── scripts/deploy-pi.sh        # Native Raspberry Pi (aarch64) incremental build & deploy script
 ├── scripts/release-macos.sh    # One-command macOS Universal DMG, GitHub Release & Homebrew tap script
 ├── crates/
 │   ├── rig-core/               # Rig/Setlist/Scene/MIDI/UI-profile model, Undo/Redo, drafts, JSON storage

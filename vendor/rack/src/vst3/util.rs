@@ -28,7 +28,7 @@ pub(crate) fn map_error(code: i32) -> Error {
 /// # Safety
 ///
 /// The caller must ensure the array pointer is valid and the size is correct.
-pub(crate) unsafe fn c_array_to_string(arr: &[i8], field_name: &str) -> Result<String> {
+pub(crate) unsafe fn c_array_to_string(arr: &[std::os::raw::c_char], field_name: &str) -> Result<String> {
     // Cast to u8 slice for CStr::from_bytes_until_nul
     let bytes = std::slice::from_raw_parts(arr.as_ptr() as *const u8, arr.len());
 
