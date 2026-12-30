@@ -19,7 +19,7 @@ REMOTE_APP_DIR="RigBuilder"
 REMOTE_BUILD_DIR=".cache/rigbuilder-src"
 SERVER_ONLY=0
 CLEAN_BUILD=0
-CPU_FLAGS="${RIGBUILDER_PI_RUSTFLAGS:--C target-cpu=native}"
+CPU_FLAGS="${RIGBUILDER_PI_RUSTFLAGS:--Ctarget-cpu=native}"
 
 for arg in "$@"; do
   case "$arg" in
@@ -68,7 +68,9 @@ if [ -n "$SDK" ]; then
 fi
 
 echo "==> 3/4 Compiling natively on $TARGET_HOST (RUSTFLAGS='$CPU_FLAGS', server_only=$SERVER_ONLY)..."
-ssh "$TARGET_HOST" "bash -se" -- "$REMOTE_BUILD_DIR" "$CPU_FLAGS" "$SERVER_ONLY" "$CLEAN_BUILD" <<'REMOTE_BUILD_EOF'
+REMOTE_BUILD_Q="$(printf '%q' "$REMOTE_BUILD_DIR")"
+CPU_FLAGS_Q="$(printf '%q' "$CPU_FLAGS")"
+ssh "$TARGET_HOST" "bash -se -- $REMOTE_BUILD_Q $CPU_FLAGS_Q $SERVER_ONLY $CLEAN_BUILD" <<'REMOTE_BUILD_EOF'
 set -euo pipefail
 BUILD_DIR="$HOME/$1"
 export RUSTFLAGS="$2"
@@ -96,7 +98,8 @@ fi
 REMOTE_BUILD_EOF
 
 echo "==> 4/4 Installing into $TARGET_HOST:~/$REMOTE_APP_DIR and restarting service..."
-ssh "$TARGET_HOST" "bash -se" -- "$REMOTE_BUILD_DIR" "$REMOTE_APP_DIR" "$SERVER_ONLY" <<'REMOTE_INSTALL_EOF'
+REMOTE_APP_Q="$(printf '%q' "$REMOTE_APP_DIR")"
+ssh "$TARGET_HOST" "bash -se -- $REMOTE_BUILD_Q $REMOTE_APP_Q $SERVER_ONLY" <<'REMOTE_INSTALL_EOF'
 set -euo pipefail
 SRC="$HOME/$1"
 APP_DIR="$HOME/$2"
