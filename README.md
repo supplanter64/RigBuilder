@@ -202,6 +202,14 @@ On Linux hosts (Raspberry Pi OS, Ubuntu Studio, CachyOS), RigBuilder exposes **�
   echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot" | sudo tee /etc/sudoers.d/rigbuilder-power && sudo chmod 440 /etc/sudoers.d/rigbuilder-power
   ```
 
+### 6. Standalone Wi-Fi Hotspot (Offline Gig Fallback, Linux Only)
+
+On Linux hosts with NetworkManager (`nmcli`) and AP-capable Wi-Fi hardware, open **Live → Hotspot…** (or **⚙ Menu → Standalone Wi-Fi…**) to enable automatic offline Wi-Fi fallback:
+
+- **Strict fallback guard**: Stays completely off while connected to your normal Wi-Fi (uses `connection.autoconnect no` so home/studio Wi-Fi always connects first on boot). Only activates after the configured wait delay (`10–60s`, default `20s`) with no Wi-Fi connected.
+- **Stage access**: Broadcasts your chosen SSID & WPA2 password (default `RigBuilder` / `rigbuilder`) on `10.42.0.1`, updates LAN/Perform QR codes to `http://10.42.0.1:8787`, displays a **`📡 AP`** badge on the top bar, and provides a scannable `WIFI:` Join QR for iPads/phones.
+- **Return to Wi-Fi**: Click **Stop Hotspot & Retry Wi-Fi** (or disable the toggle) to tear down the AP cleanly and reconnect to saved Wi-Fi networks.
+
 ## Workspace Structure
 
 ```text

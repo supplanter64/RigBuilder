@@ -1024,6 +1024,78 @@ pub struct AppConfig {
     /// User-defined cross-platform plugin substitution rules applied when importing synced rigs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sync_plugin_substitutions: Vec<PluginSubstitutionRule>,
+    /// Standalone Wi-Fi AP fallback settings (Linux NetworkManager hosts: activates ONLY when
+    /// enabled and no regular Wi-Fi network is currently connected).
+    #[serde(default)]
+    pub hotspot: HotspotConfig,
+}
+
+fn default_hotspot_ssid() -> String {
+    "RigBuilder".into()
+}
+
+fn default_hotspot_password() -> String {
+    "rigbuilder".into()
+}
+
+fn default_hotspot_delay_secs() -> u32 {
+    20
+}
+
+fn default_hotspot_channel() -> u8 {
+    6
+}
+
+/// Configuration for automatic standalone Wi-Fi AP fallback (headless Linux floor units).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotspotConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_hotspot_ssid")]
+    pub ssid: String,
+    #[serde(default = "default_hotspot_password")]
+    pub password: String,
+    #[serde(default = "default_hotspot_delay_secs")]
+    pub fallback_delay_secs: u32,
+    #[serde(default = "default_hotspot_channel")]
+    pub channel: u8,
+}
+
+impl Default for HotspotConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            ssid: default_hotspot_ssid(),
+            password: default_hotspot_password(),
+            fallback_delay_secs: default_hotspot_delay_secs(),
+            channel: default_hotspot_channel(),
+        }
+    }
+}
+
+/// Live status of the standalone Wi-Fi AP fallback service.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HotspotStatusDto {
+    pub supported: bool,
+    pub enabled: bool,
+    pub active: bool,
+    /// `"unsupported"` | `"disabled"` | `"wifi_connected"` | `"waiting"` | `"active"` | `"error"`
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_wifi: Option<String>,
+    pub ssid: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ap_ip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ap_url: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub wifi_qr_svg: String,
+    #[serde(default)]
+    pub countdown_secs: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
 }
 
 impl AppConfig {
@@ -1078,6 +1150,7 @@ impl Default for AppConfig {
             ui_profiles: UiProfilesConfig::default(),
             sync_peer_url: None,
             sync_plugin_substitutions: Vec::new(),
+            hotspot: HotspotConfig::default(),
         }
     }
 }

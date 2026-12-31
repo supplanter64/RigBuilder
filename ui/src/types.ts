@@ -331,6 +331,30 @@ export interface AppConfig {
   ui_profiles?: UiProfilesConfig;
   sync_peer_url?: string | null;
   sync_plugin_substitutions?: PluginSubstitutionRule[];
+  hotspot?: HotspotConfig;
+}
+
+export interface HotspotConfig {
+  enabled: boolean;
+  ssid: string;
+  password: string;
+  fallback_delay_secs: number;
+  channel: number;
+}
+
+export interface HotspotStatusDto {
+  supported: boolean;
+  enabled: boolean;
+  active: boolean;
+  state: "unsupported" | "disabled" | "wifi_connected" | "waiting" | "active" | "error" | string;
+  interface?: string | null;
+  connected_wifi?: string | null;
+  ssid: string;
+  ap_ip?: string | null;
+  ap_url?: string | null;
+  wifi_qr_svg?: string;
+  countdown_secs?: number;
+  last_error?: string | null;
 }
 
 export interface LanInfoDto {
@@ -448,4 +472,5 @@ export interface FullStateDto {
   clipboard_plugin_name?: string | null;
   block_presets?: BlockPresetSummary[];
   host_power_controls?: boolean;
+  hotspot?: HotspotStatusDto;
 }

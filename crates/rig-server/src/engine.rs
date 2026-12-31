@@ -218,6 +218,8 @@ pub struct FullStateDto {
     pub block_presets: Vec<BlockPresetSummary>,
     #[serde(default)]
     pub host_power_controls: bool,
+    #[serde(default)]
+    pub hotspot: rig_core::HotspotStatusDto,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -284,6 +286,7 @@ pub struct RigEngine {
     block_presets: Mutex<Vec<BlockPresetSummary>>,
     pub(crate) instance_id: String,
     pub(crate) discovered_peers: Mutex<HashMap<String, crate::sync::DiscoveredPeer>>,
+    hotspot: Arc<crate::hotspot::HotspotManager>,
 }
 
 impl RigEngine {
@@ -350,6 +353,7 @@ impl RigEngine {
         };
 
         let (events_tx, _) = broadcast::channel(128);
+        let hotspot = crate::hotspot::HotspotManager::new(cfg.hotspot.clone(), cfg.lan_port);
         let engine = Arc::new(Self {
             storage,
             config: Mutex::new(cfg.clone()),
@@ -392,7 +396,18 @@ impl RigEngine {
             block_presets: Mutex::new(block_presets),
             instance_id: Uuid::new_v4().to_string(),
             discovered_peers: Mutex::new(HashMap::new()),
+            hotspot,
         });
+
+        // Start standalone Wi-Fi AP fallback monitor on Linux AP-capable hosts
+        {
+            let weak_eng = Arc::downgrade(&engine);
+            engine.hotspot.spawn_monitor(Arc::new(move || {
+                if let Some(eng) = weak_eng.upgrade() {
+                    eng.emit_state_changed();
+                }
+            }));
+        }
 
         // Apply initial rig (or restored draft), meters flag, & global EQ to DSP graph
         engine.apply_rig_to_dsp(&live_initial_rig);
@@ -964,6 +979,42 @@ impl RigEngine {
         AudioEngine::open_asio_control_panel(fallback.as_deref())
     }
 
+    pub fn hotspot_status(&self) -> rig_core::HotspotStatusDto {
+        self.hotspot.status()
+    }
+
+    pub fn update_hotspot_config(
+        &self,
+        next: rig_core::HotspotConfig,
+    ) -> Result<rig_core::HotspotStatusDto> {
+        let clean = self.hotspot.update_config(next)?;
+        {
+            let mut cfg = self.config.lock();
+            cfg.hotspot = clean.clone();
+            let _ = self.storage.save_config(&cfg);
+        }
+        self.emit_state_changed();
+        if clean.enabled {
+            self.emit_toast(
+                format!(
+                    "Standalone Wi-Fi fallback enabled (SSID \"{}\", activates after {}s without Wi-Fi)",
+                    clean.ssid, clean.fallback_delay_secs
+                ),
+                true,
+            );
+        } else {
+            self.emit_toast("Standalone Wi-Fi fallback disabled", true);
+        }
+        Ok(self.hotspot.status())
+    }
+
+    pub fn stop_hotspot(&self) -> Result<rig_core::HotspotStatusDto> {
+        self.hotspot.request_stop_and_retry_wifi()?;
+        self.emit_toast("Stopping standalone Wi-Fi hotspot and retrying Wi-Fi…", true);
+        self.emit_state_changed();
+        Ok(self.hotspot.status())
+    }
+
     pub fn full_state(&self) -> FullStateDto {
         let rig = self.active_rig.lock().clone();
         let plugin_overrides = self.config.lock().plugin_param_overrides.clone();
@@ -1063,7 +1114,8 @@ impl RigEngine {
         let handle = self.audio.lock().handle.clone();
         let sr = handle.sample_rate() as f32;
         let eq_curve = compute_eq_curve(&cfg.global_eq, sr, 96);
-        let lan = build_lan_info(&cfg);
+        let hotspot = self.hotspot.status();
+        let lan = build_lan_info(&cfg, self.hotspot.active_ap_ip());
 
         let active_wav_path = handle.custom_wav().map(|c| c.path.clone());
         let recent_di_wavs = self.build_recent_di_dtos(&cfg, active_wav_path.as_deref());
@@ -1109,6 +1161,7 @@ impl RigEngine {
             clipboard_plugin_name,
             block_presets,
             host_power_controls: cfg!(target_os = "linux"),
+            hotspot,
         }
     }
 
@@ -6286,10 +6339,10 @@ impl RigEngine {
     }
 }
 
-fn build_lan_info(cfg: &AppConfig) -> LanInfoDto {
-    let ip = local_ip_address::local_ip()
-        .map(|a| a.to_string())
-        .unwrap_or_else(|_| "127.0.0.1".into());
+fn build_lan_info(cfg: &AppConfig, active_ap_ip: Option<String>) -> LanInfoDto {
+    let ip = active_ap_ip
+        .or_else(|| local_ip_address::local_ip().ok().map(|a| a.to_string()))
+        .unwrap_or_else(|| "127.0.0.1".into());
     let editor_url = format!("http://{}:{}/", ip, cfg.lan_port);
     let perform_url = format!("http://{}:{}/perform", ip, cfg.lan_port);
     LanInfoDto {

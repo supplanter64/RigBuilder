@@ -1,4 +1,5 @@
 pub mod engine;
+pub mod hotspot;
 pub mod http;
 pub mod sync;
 

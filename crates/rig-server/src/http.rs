@@ -131,6 +131,9 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/system/stop", post(stop_system))
         .route("/api/system/host/reboot", post(reboot_host))
         .route("/api/system/host/poweroff", post(poweroff_host))
+        .route("/api/network/hotspot", get(get_hotspot_status))
+        .route("/api/network/hotspot/config", post(set_hotspot_config))
+        .route("/api/network/hotspot/stop", post(stop_hotspot))
         .route("/api/audio/tuner", post(set_tuner))
         .route("/api/audio/spectrum", post(set_spectrum))
         .route("/api/audio/cpu-profiler", post(set_cpu_profiler))
@@ -901,6 +904,23 @@ async fn open_asio_control_panel(
 ) -> ApiResult {
     tokio::task::spawn_blocking(move || eng.open_asio_control_panel(req.driver)).await??;
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn get_hotspot_status(State(eng): State<Arc<RigEngine>>) -> ApiResult {
+    Ok(Json(json!({ "ok": true, "hotspot": eng.hotspot_status() })))
+}
+
+async fn set_hotspot_config(
+    State(eng): State<Arc<RigEngine>>,
+    Json(cfg): Json<rig_core::HotspotConfig>,
+) -> ApiResult {
+    let hotspot = eng.update_hotspot_config(cfg)?;
+    Ok(Json(json!({ "ok": true, "hotspot": hotspot })))
+}
+
+async fn stop_hotspot(State(eng): State<Arc<RigEngine>>) -> ApiResult {
+    let hotspot = eng.stop_hotspot()?;
+    Ok(Json(json!({ "ok": true, "hotspot": hotspot })))
 }
 
 #[derive(Deserialize)]

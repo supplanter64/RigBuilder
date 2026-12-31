@@ -164,8 +164,12 @@ Nice=-9
 WantedBy=default.target
 EOF
 if command -v systemctl >/dev/null 2>&1; then
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   systemctl --user daemon-reload || true
   systemctl --user enable rigbuilder-server.service >/dev/null 2>&1 || true
+  if systemctl --user is-active --quiet rigbuilder-server.service 2>/dev/null; then
+    systemctl --user restart rigbuilder-server.service || true
+  fi
 fi
 REMOTE_SVC_EOF
 

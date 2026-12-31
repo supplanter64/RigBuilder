@@ -1947,6 +1947,31 @@ fn test_builtin_looper_slot_actions_telemetry_and_midi() {
     assert_eq!(ota_rt.params.len(), 5);
     assert_eq!(ota_rt.presets.len(), 4);
 
+    // Hotspot config validation & persistence round-trip
+    assert!(engine
+        .update_hotspot_config(rig_core::HotspotConfig {
+            enabled: true,
+            ssid: "StageRig".into(),
+            password: "123".into(), // < 8 chars must fail
+            fallback_delay_secs: 15,
+            channel: 6,
+        })
+        .is_err());
+    let hs = engine
+        .update_hotspot_config(rig_core::HotspotConfig {
+            enabled: true,
+            ssid: "StageRig".into(),
+            password: "stagepassword".into(),
+            fallback_delay_secs: 25,
+            channel: 11,
+        })
+        .unwrap();
+    assert!(hs.enabled);
+    assert_eq!(hs.ssid, "StageRig");
+    assert!(hs.wifi_qr_svg.contains("<svg"));
+    assert_eq!(engine.storage.load_config().hotspot.ssid, "StageRig");
+    assert_eq!(engine.storage.load_config().hotspot.channel, 11);
+
     // Invalid action must error cleanly
     assert!(engine.looper_action(0, "bogus").is_err());
 

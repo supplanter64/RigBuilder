@@ -2,7 +2,7 @@ import { apiPost, connectWs, getIrFiles, getState, powerOffHostDevice, rebootHos
 import { isSlotInsideSplit, renderSignalChain, type ChainSelection } from "./chain";
 import { blockAccentColor, blockGlyphSvg, CATEGORY_LABEL } from "./icons";
 import { createChoiceControl, createKnobControl, createToggleControl, escapeHtml, isAnyControlDragging, isRichDisplayString, onAllDragsEnded, parseLinear, parsePan, parsePercent, type KnobElement } from "./knobs";
-import { getActiveUiMode, getActiveUiVisibility, isGlobalEqOpen, openAssignModal, openAudioSettingsModal, openBlockPresetsModal, openCaptureBrowserModal, openConfirmModal, openDiWavModal, openGlobalEqModal, openKnobMapModal, openLooperLoadDiModal, openPluginPicker, openPromptModal, openRenameRigModal, openRenameSlotModal, openSetlistManagerModal, openSlotEqModal, openSyncModal, openUiLayoutModal, openUnsavedChangesModal, updateGlobalEqSpectrum } from "./modals";
+import { getActiveUiMode, getActiveUiVisibility, isGlobalEqOpen, openAssignModal, openAudioSettingsModal, openBlockPresetsModal, openCaptureBrowserModal, openConfirmModal, openDiWavModal, openGlobalEqModal, openHotspotModal, openKnobMapModal, openLooperLoadDiModal, openPluginPicker, openPromptModal, openRenameRigModal, openRenameSlotModal, openSetlistManagerModal, openSlotEqModal, openSyncModal, openUiLayoutModal, openUnsavedChangesModal, updateGlobalEqSpectrum } from "./modals";
 import { TunerOverlay } from "./tuner";
 import { slotDisplayCategory, slotDisplayName, type FullStateDto, type IrPreviewInfo, type LooperTelemetry, type SlotBlock, type TelemetryFrame, type UiMode, type UiVisibilityConfig } from "./types";
 
@@ -1738,6 +1738,12 @@ function render() {
           })()}
         </div>
 
+        ${
+          s.hotspot?.active || (s.hotspot?.supported && s.hotspot?.state === "waiting")
+            ? `<button type="button" class="btn ${s.hotspot.active ? "active-pill" : "warn-pill"}" id="topbarHotspotBtn" style="padding:5px 9px;font-size:12px" title="${escapeHtml(s.hotspot.active ? `Standalone Wi-Fi Hotspot active: "${s.hotspot.ssid}" (${s.hotspot.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — click to manage` : `No Wi-Fi connected — starting Standalone Wi-Fi Hotspot "${s.hotspot.ssid}" in ${s.hotspot.countdown_secs ?? 0}s`)}">${s.hotspot.active ? `📡 AP · ${escapeHtml(s.hotspot.ssid)}` : `📡 AP in ${s.hotspot.countdown_secs ?? 0}s`}</button>`
+            : ""
+        }
+
         <div class="pop-wrap">
           <button type="button" class="conn-pill ${wsConnected ? "" : "off"}" id="lanBtn" title="Audio engine & LAN iPad remote">
             <span class="dot"></span>
@@ -1795,6 +1801,27 @@ function render() {
                 </div>
               </div>
               ${
+                s.hotspot?.supported
+                  ? (() => {
+                      const hs = s.hotspot!;
+                      const badge = hs.active
+                        ? `Active · ${hs.ssid} (${hs.ap_ip || "10.42.0.1"})`
+                        : hs.state === "waiting"
+                          ? `Starting in ${hs.countdown_secs ?? 0}s…`
+                          : hs.enabled
+                            ? `Standby (${hs.connected_wifi || "Wi-Fi"})`
+                            : "Off";
+                      return `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap">
+                        <span style="color:var(--muted)">Standalone Wi-Fi</span>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                          <span style="font-size:11.5px;font-weight:700;color:${hs.active ? "var(--accent)" : hs.state === "waiting" ? "#fbbf24" : "var(--muted)"}">${escapeHtml(badge)}</span>
+                          <button type="button" class="btn ${hs.active ? "primary" : ""}" id="lanHotspotBtn" style="font-size:12px;padding:4px 9px" title="Configure automatic standalone Wi-Fi AP fallback when no Wi-Fi is connected">Hotspot…</button>
+                        </div>
+                      </div>`;
+                    })()
+                  : ""
+              }
+              ${
                 s.host_power_controls
                   ? `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap">
                       <span style="color:var(--muted)">Device Power</span>
@@ -1813,6 +1840,11 @@ function render() {
             : `
         <button type="button" class="btn ${isLearningTuner ? "warn-pill" : tuner.isOpen() ? "active-pill" : ""}" id="tunerBtn" title="Chromatic Tuner (T) · Right-click to MIDI Learn">${isLearningTuner ? "Tuner (MIDI…)" : "Tuner"}</button>
         <button type="button" class="btn" id="uiModeQuickBtn" title="${uiMode === "simple" ? "Click to switch to Advanced UI" : "Click to switch to Basic UI"}">${uiMode === "simple" ? "Basic" : "Advanced"}</button>
+        ${
+          s.hotspot?.active || (s.hotspot?.supported && s.hotspot?.state === "waiting")
+            ? `<button type="button" class="btn ${s.hotspot.active ? "active-pill" : "warn-pill"}" id="topbarHotspotBtn" style="padding:5px 9px;font-size:12px" title="${escapeHtml(s.hotspot.active ? `Standalone Wi-Fi Hotspot active: "${s.hotspot.ssid}" (${s.hotspot.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — click to manage` : `No Wi-Fi connected — starting Standalone Wi-Fi Hotspot "${s.hotspot.ssid}" in ${s.hotspot.countdown_secs ?? 0}s`)}">${s.hotspot.active ? `📡 AP · ${escapeHtml(s.hotspot.ssid)}` : `📡 AP in ${s.hotspot.countdown_secs ?? 0}s`}</button>`
+            : ""
+        }
         <div class="pop-wrap">
           <button type="button" class="btn ${openPop === "appMenu" ? "active-pill" : ""} ${s.config.output_device ? "" : "warn-pill"}" id="appMenuBtn" title="Settings, Audio, EQ, MIDI, Tempo &amp; UI Mode">
             ⚙ Menu
@@ -1834,6 +1866,11 @@ function render() {
               <button type="button" class="btn menu-item ${isGlobalEqOpen() ? "active-pill" : ""}" id="eqBtn"><span>Global EQ</span><span class="app-menu-sub">${s.config.global_eq.enabled ? "On" : "Off"}</span></button>
               <button type="button" class="btn menu-item" id="assignBtn"><span>Assign / MIDI…</span><span class="app-menu-sub">Footswitches</span></button>
               <button type="button" class="btn menu-item" id="menuSyncBtn"><span>⇄ Sync &amp; Backup…</span><span class="app-menu-sub">LAN / Bundle</span></button>
+              ${
+                s.hotspot?.supported
+                  ? `<button type="button" class="btn menu-item ${s.hotspot.active ? "active-pill" : ""}" id="menuHotspotBtn"><span>Standalone Wi-Fi…</span><span class="app-menu-sub">${escapeHtml(s.hotspot.active ? "Active" : s.hotspot.enabled ? "Standby" : "Off")}</span></button>`
+                  : ""
+              }
             </div>
 
             <div class="app-menu-sec">
@@ -1874,6 +1911,27 @@ function render() {
                 <button type="button" class="btn" id="lanRestartAudioBtn" style="font-size:11px;padding:4px 8px">↻ Audio</button>
                 <button type="button" class="btn danger" id="lanRestartAppBtn" style="font-size:11px;padding:4px 8px">⟳ Restart</button>
               </div>
+              ${
+                s.hotspot?.supported
+                  ? (() => {
+                      const hs = s.hotspot!;
+                      const badge = hs.active
+                        ? `Active · ${hs.ssid} (${hs.ap_ip || "10.42.0.1"})`
+                        : hs.state === "waiting"
+                          ? `Starting in ${hs.countdown_secs ?? 0}s…`
+                          : hs.enabled
+                            ? `Standby (${hs.connected_wifi || "Wi-Fi"})`
+                            : "Off";
+                      return `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap">
+                        <span style="color:var(--muted)">Standalone Wi-Fi</span>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                          <span style="font-size:11.5px;font-weight:700;color:${hs.active ? "var(--accent)" : hs.state === "waiting" ? "#fbbf24" : "var(--muted)"}">${escapeHtml(badge)}</span>
+                          <button type="button" class="btn ${hs.active ? "primary" : ""}" id="lanHotspotBtn" style="font-size:12px;padding:4px 9px" title="Configure automatic standalone Wi-Fi AP fallback when no Wi-Fi is connected">Hotspot…</button>
+                        </div>
+                      </div>`;
+                    })()
+                  : ""
+              }
               ${
                 s.host_power_controls
                   ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
@@ -3666,6 +3724,21 @@ function wireHeaderEvents(s: FullStateDto) {
     setOpenPop(null);
     render();
     openSyncModal(s, () => refresh());
+  });
+  document.getElementById("topbarHotspotBtn")?.addEventListener("click", () => {
+    setOpenPop(null);
+    render();
+    openHotspotModal(s, () => refresh());
+  });
+  document.getElementById("lanHotspotBtn")?.addEventListener("click", () => {
+    setOpenPop(null);
+    render();
+    openHotspotModal(s, () => refresh());
+  });
+  document.getElementById("menuHotspotBtn")?.addEventListener("click", () => {
+    setOpenPop(null);
+    render();
+    openHotspotModal(s, () => refresh());
   });
   document.getElementById("actDeleteRig")?.addEventListener("click", () => {
     openPop = null;

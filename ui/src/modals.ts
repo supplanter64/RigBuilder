@@ -815,6 +815,158 @@ export async function openPluginPicker(
 }
 
 // ---- 2. Audio & Engine Settings Modal ----
+export function openHotspotModal(initialState: FullStateDto, onSaved?: () => void) {
+  const hsCfg = initialState.config.hotspot || {
+    enabled: false,
+    ssid: "RigBuilder",
+    password: "rigbuilder",
+    fallback_delay_secs: 20,
+    channel: 6,
+  };
+  let status = initialState.hotspot || {
+    supported: false,
+    enabled: hsCfg.enabled,
+    active: false,
+    state: "unsupported",
+    ssid: hsCfg.ssid,
+  };
+
+  openModalShell("Standalone Wi-Fi Hotspot (Offline Fallback)", (body, close) => {
+    const statusText = () => {
+      if (!status.supported) return "Unsupported on this host (requires Linux NetworkManager + AP-capable Wi-Fi).";
+      if (status.active) {
+        return `ACTIVE · Broadcasting "${status.ssid}" on ${status.interface || "Wi-Fi"} (${status.ap_ip || "10.42.0.1"})`;
+      }
+      if (status.state === "wifi_connected") {
+        return status.enabled
+          ? `Standby · Connected to Wi-Fi "${status.connected_wifi || "Wi-Fi"}" (${status.interface || "Wi-Fi"}) — hotspot stays off while Wi-Fi is connected.`
+          : `Disabled · Connected to Wi-Fi "${status.connected_wifi || "Wi-Fi"}" (${status.interface || "Wi-Fi"}).`;
+      }
+      if (status.state === "waiting") {
+        const secs = status.countdown_secs ?? hsCfg.fallback_delay_secs;
+        return `Waiting (${secs}s) · No Wi-Fi connected on ${status.interface || "Wi-Fi"} — hotspot will activate automatically if Wi-Fi stays disconnected.`;
+      }
+      if (status.state === "error") {
+        return `Error: ${status.last_error || "Failed to start standalone Wi-Fi AP"}`;
+      }
+      return `Disabled · Standalone Wi-Fi fallback is turned off.`;
+    };
+
+    const statusColor = status.active
+      ? "var(--accent)"
+      : status.state === "error"
+        ? "#f87171"
+        : status.state === "waiting"
+          ? "#fbbf24"
+          : "var(--muted)";
+
+    body.innerHTML = `
+      <div style="font-size:12px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.45">
+        Automatically starts a standalone Wi-Fi Access Point (<strong>10.42.0.1:${initialState.config.lan_port || 8787}</strong>) <strong>if and only if</strong> this feature is enabled and <strong>no regular Wi-Fi is connected</strong> — ideal for controlling RigBuilder from an iPad or phone at venues without Wi-Fi.
+      </div>
+      <div style="font-size:12px;font-weight:700;color:${statusColor};background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:9px 12px">
+        ${escapeHtml(statusText())}
+      </div>
+      <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;cursor:pointer">
+        <input type="checkbox" id="hsEnabled" ${hsCfg.enabled ? "checked" : ""} style="width:16px;height:16px;accent-color:var(--accent)" />
+        <span style="font-size:13px;font-weight:700">Enable Standalone Ad-Hoc Wi-Fi Fallback</span>
+      </label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:12px">
+        <label style="display:flex;flex-direction:column;gap:5px">
+          <span class="label-xs">Hotspot Network Name (SSID)</span>
+          <input type="text" class="input-field" id="hsSsid" maxlength="32" value="${escapeHtml(hsCfg.ssid || "RigBuilder")}" placeholder="RigBuilder" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:5px">
+          <span class="label-xs">WPA2 Password (min 8 chars, or blank = Open)</span>
+          <div style="display:flex;gap:6px">
+            <input type="password" class="input-field" id="hsPass" maxlength="63" value="${escapeHtml(hsCfg.password || "")}" placeholder="rigbuilder" style="flex:1;min-width:0" />
+            <button type="button" class="btn" id="hsShowPass" style="padding:5px 8px;font-size:11px">Show</button>
+          </div>
+        </label>
+        <label style="display:flex;flex-direction:column;gap:5px">
+          <span class="label-xs">Offline Wait Delay Before Activating</span>
+          <select class="select-field" id="hsDelay">
+            ${[10, 20, 30, 45, 60].map((d) => `<option value="${d}" ${(hsCfg.fallback_delay_secs || 20) === d ? "selected" : ""}>${d} seconds</option>`).join("")}
+          </select>
+        </label>
+        <label style="display:flex;flex-direction:column;gap:5px">
+          <span class="label-xs">2.4 GHz Channel</span>
+          <select class="select-field" id="hsChan">
+            ${[1, 6, 11].map((c) => `<option value="${c}" ${(hsCfg.channel || 6) === c ? "selected" : ""}>Channel ${c}</option>`).join("")}
+          </select>
+        </label>
+      </div>
+      ${
+        status.wifi_qr_svg
+          ? `<div style="display:grid;grid-template-columns:126px 1fr;gap:12px;align-items:center;padding:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px">
+              <div class="qr-box">${status.wifi_qr_svg}</div>
+              <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)">
+                <div style="font-weight:700;color:var(--text)">Stage Join QR (Wi-Fi)</div>
+                <div>When the hotspot is active, scan with your iPad or phone camera to join <strong>${escapeHtml(status.ssid || hsCfg.ssid)}</strong>, then open:</div>
+                <code style="color:var(--accent);font-size:12px">http://${escapeHtml(status.ap_ip || "10.42.0.1")}:${initialState.config.lan_port || 8787}/perform</code>
+              </div>
+            </div>`
+          : ""
+      }
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+        <div>
+          ${
+            status.active
+              ? `<button type="button" class="btn danger" id="hsStopBtn">Stop Hotspot &amp; Retry Wi-Fi</button>`
+              : ""
+          }
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn" data-cancel>Cancel</button>
+          <button type="button" class="btn primary" id="hsSaveBtn">Save Settings</button>
+        </div>
+      </div>
+    `;
+
+    body.querySelector("[data-cancel]")?.addEventListener("click", close);
+    const passInput = body.querySelector("#hsPass") as HTMLInputElement;
+    const showBtn = body.querySelector("#hsShowPass") as HTMLButtonElement | null;
+    showBtn?.addEventListener("click", () => {
+      const showing = passInput.type === "text";
+      passInput.type = showing ? "password" : "text";
+      showBtn.textContent = showing ? "Show" : "Hide";
+    });
+    body.querySelector("#hsStopBtn")?.addEventListener("click", async () => {
+      try {
+        await apiPost("/api/network/hotspot/stop");
+        onSaved?.();
+        close();
+      } catch (err) {
+        showToast(`Failed to stop hotspot: ${err}`, false);
+      }
+    });
+    body.querySelector("#hsSaveBtn")?.addEventListener("click", async () => {
+      const enabled = (body.querySelector("#hsEnabled") as HTMLInputElement).checked;
+      const ssid = (body.querySelector("#hsSsid") as HTMLInputElement).value.trim() || "RigBuilder";
+      const password = passInput.value.trim();
+      const fallback_delay_secs = parseInt((body.querySelector("#hsDelay") as HTMLSelectElement).value, 10) || 20;
+      const channel = parseInt((body.querySelector("#hsChan") as HTMLSelectElement).value, 10) || 6;
+      if (password.length > 0 && password.length < 8) {
+        showToast("WPA2 password must be at least 8 characters (or blank for open)", false);
+        return;
+      }
+      try {
+        await apiPost("/api/network/hotspot/config", {
+          enabled,
+          ssid,
+          password,
+          fallback_delay_secs,
+          channel,
+        });
+        onSaved?.();
+        close();
+      } catch (err) {
+        showToast(`Failed to save hotspot settings: ${err}`, false);
+      }
+    });
+  }, false);
+}
+
 export function openAudioSettingsModal(initialState: FullStateDto) {
   let devices = initialState.audio_devices;
   const cfg = initialState.config;
