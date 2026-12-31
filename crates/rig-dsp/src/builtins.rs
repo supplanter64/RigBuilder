@@ -1,5 +1,6 @@
 use crate::biquad::{Biquad, BiquadMode};
 use crate::conv_reverb::SpaceConvolution;
+use crate::freeverb::Freeverb;
 use crate::graph::AudioProcessor;
 use crate::looper::LooperBlock;
 use crate::nam::NamModel;
@@ -28,6 +29,7 @@ pub fn builtin_catalog() -> Vec<PluginDescriptor> {
         mk_desc("builtin:chorus", "Dimension Chorus", PluginCategory::Modulation),
         mk_desc("builtin:delay", "Tape Echo", PluginCategory::Delay),
         mk_desc("builtin:reverb", "Studio Plate", PluginCategory::Reverb),
+        mk_desc("builtin:freeverb", "Freeverb", PluginCategory::Reverb),
         mk_desc("builtin:conv_reverb", "Space Convolution", PluginCategory::Reverb),
         mk_desc("builtin:volume", "Volume Pedal", PluginCategory::Utility),
         mk_desc("builtin:looper", "Looper", PluginCategory::Utility),
@@ -63,6 +65,7 @@ pub fn create_builtin(uid: &str, sample_rate: f32) -> Option<Box<dyn AudioProces
         "builtin:chorus" => Some(Box::new(DimensionChorus::new(sample_rate))),
         "builtin:delay" => Some(Box::new(TapeEcho::new(sample_rate))),
         "builtin:reverb" => Some(Box::new(StudioPlate::new(sample_rate))),
+        "builtin:freeverb" => Some(Box::new(Freeverb::new(sample_rate))),
         "builtin:conv_reverb" => Some(Box::new(SpaceConvolution::new(sample_rate))),
         "builtin:volume" => Some(Box::new(VolumePedal::new())),
         "builtin:looper" => Some(Box::new(LooperBlock::new(sample_rate))),

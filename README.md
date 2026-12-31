@@ -215,7 +215,7 @@ RigBuilder/
 ├── scripts/release-macos.sh    # One-command macOS Universal DMG, GitHub Release & Homebrew tap script
 ├── crates/
 │   ├── rig-core/               # Rig/Setlist/Scene/MIDI/UI-profile model, Undo/Redo, drafts, JSON storage
-│   ├── rig-dsp/                # Lock-free DSP graph, Tuner, Global EQ, NAM, IR Cab, Space Convolution, Tape Echo
+│   ├── rig-dsp/                # Lock-free DSP graph, Tuner, Global EQ, NAM, IR Cab, Freeverb, Space Convolution, Tape Echo, Looper
 │   ├── rig-plugins/            # AU, VST3 (rack) & LV2 (liblilv) host + crash-isolated rig-scan binary
 │   ├── rig-audio/              # Direct ALSA duplex (Linux) + CoreAudio/PipeWire (cpal) + MIDI (midir)
 │   └── rig-server/             # Embedded Axum HTTP/WS server, LAN QR, cross-platform sync & UDP peer discovery
@@ -242,4 +242,5 @@ RigBuilder/
 - RigBuilder's original source code is licensed under the **MIT License** — see [LICENSE](LICENSE).
 - **VST3 Hosting (`vendor/rack`)**: Built on `rack` (MIT / Apache-2.0). When built on desktop platforms with VST3 support enabled, `vendor/rack/build.rs` fetches the **Steinberg VST3 SDK** at build time, which is dual-licensed by Steinberg under **GPLv3** or the **Proprietary Steinberg VST3 License**. If you redistribute pre-compiled binaries built with VST3 support, you must comply with one of those two Steinberg license options.
 - **LV2 Hosting**: Dynamically loads `liblilv-0` (ISC License) at runtime if present on the host system.
+- **Built-in Freeverb**: Based on Jezar at Dreampoint's public-domain Freeverb algorithm and the STK / TooB Freeverb MIT-licensed tuning (`rerdavies/ToobAmp`).
 - **Third-Party Trademarks**: Audio plugin format and platform names referenced for technical compatibility (such as Audio Units, VST3, LV2, and Neural Amp Modeler) belong to their respective owners; no affiliation or endorsement is implied.

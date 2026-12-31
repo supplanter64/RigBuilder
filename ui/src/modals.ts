@@ -633,12 +633,12 @@ export async function openPluginPicker(
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <div class="seg" data-fmt>
           <button type="button" data-v="all" class="active">All</button>
+          <button type="button" data-v="builtin">Built-in</button>
           <button type="button" data-v="favorites">★ Favorites</button>
           <button type="button" data-v="recent">Recent</button>
           <button type="button" data-v="au">AU</button>
           <button type="button" data-v="vst3">VST3</button>
           <button type="button" data-v="lv2">LV2</button>
-          <button type="button" data-v="builtin">Built-in</button>
         </div>
         <input type="search" class="input-field" data-q placeholder="Search plugins, amps, delays, manufacturers…" style="flex:1;min-width:min(180px,100%)" />
         <button type="button" class="btn" data-rescan>↻ Rescan Plugins</button>

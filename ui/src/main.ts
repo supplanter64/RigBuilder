@@ -2541,6 +2541,7 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
   }
 
   const isConvReverb = block.plugin_uid === "builtin:conv_reverb";
+  const isFreeverb = block.plugin_uid === "builtin:freeverb";
   const isTapeEcho = block.plugin_uid === "builtin:delay";
   const isLooper = block.plugin_uid === "builtin:looper";
   const isFileBlock = block.plugin_uid === "builtin:ir_cab" || block.plugin_uid === "builtin:nam";
@@ -2768,6 +2769,22 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
               </div>
             </div>`;
           })()
+        : ""
+    }
+
+    ${
+      isFreeverb && presets.length > 0
+        ? `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:14px;padding:8px 12px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;flex-wrap:wrap">
+            <span class="label-xs">Freeverb Presets</span>
+            <div class="seg" id="freeverbPresetSeg">
+              ${presets
+                .map(
+                  (p) =>
+                    `<button type="button" data-fv-preset="${p.preset_number}" data-fv-name="${escapeHtml(p.name)}" class="${block.preset_name === p.name ? "active" : ""}">${escapeHtml(p.name)}</button>`,
+                )
+                .join("")}
+            </div>
+          </div>`
         : ""
     }
 
@@ -3111,6 +3128,14 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
     const preset_number = parseInt(sel.value, 10);
     const preset_name = sel.options[sel.selectedIndex]?.text || null;
     apiPost("/api/chain/slot/preset", { slot, preset_number, preset_name });
+  });
+
+  el.querySelectorAll<HTMLButtonElement>("#freeverbPresetSeg [data-fv-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset_number = parseInt(btn.dataset.fvPreset || "0", 10);
+      const preset_name = btn.dataset.fvName || btn.textContent?.trim() || null;
+      apiPost("/api/chain/slot/preset", { slot, preset_number, preset_name });
+    });
   });
 
   el.querySelector<HTMLInputElement>("#paramFilter")?.addEventListener("input", (e) => {
