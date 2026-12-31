@@ -8,8 +8,8 @@
 #   ./scripts/deploy-pi.sh [user@host] [--server-only] [--clean-build]
 #
 # Examples:
-#   ./scripts/deploy-pi.sh james@pipedal4.local
-#   ./scripts/deploy-pi.sh james@pipedal4.local --server-only
+#   ./scripts/deploy-pi.sh james@rigbuilder-pi.local
+#   ./scripts/deploy-pi.sh james@rigbuilder-pi.local --server-only
 
 set -euo pipefail
 
