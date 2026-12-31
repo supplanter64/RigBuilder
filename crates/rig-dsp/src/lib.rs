@@ -5,6 +5,7 @@ pub mod freeverb;
 pub mod graph;
 pub mod looper;
 pub mod nam;
+pub mod ota_comp;
 pub mod spectrum;
 pub mod tuner;
 
@@ -17,5 +18,6 @@ pub use graph::{
 };
 pub use looper::{LooperBlock, LooperCommand, LooperSharedState, LooperState, LOOPER_MAX_SECONDS};
 pub use nam::NamModel;
+pub use ota_comp::OtaCompressor;
 pub use spectrum::{SpectrumAnalyzer, SPECTRUM_BINS, SPECTRUM_FFT_SIZE, SPECTRUM_RING_SIZE};
 pub use tuner::{ChromaticTuner, TUNER_RING_SIZE, TUNER_WINDOW_SIZE};

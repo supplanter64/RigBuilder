@@ -543,9 +543,11 @@ function applyLooperSnapshotToDeck(lp: LooperTelemetry) {
   if (pill) {
     const labelMap: Record<string, string> = {
       empty: "EMPTY",
+      count_in: `COUNT-IN ${lp.count_in_beat || 1} / ${lp.count_in_total || 4}`,
       recording: "RECORDING",
       playing: "PLAYING",
       overdubbing: "OVERDUBBING",
+      paused: "PAUSED",
       stopped: "STOPPED",
     };
     pill.textContent = labelMap[st] || st.toUpperCase();
@@ -556,7 +558,10 @@ function applyLooperSnapshotToDeck(lp: LooperTelemetry) {
 
   const timeEl = document.getElementById("looperTimeReadout");
   if (timeEl) {
-    if (st === "recording") {
+    if (st === "count_in") {
+      const bpm = Math.round(state?.rig?.tempo_bpm || 120);
+      timeEl.textContent = `Click ${lp.count_in_beat || 1} of ${lp.count_in_total || 4} · ${bpm} BPM`;
+    } else if (st === "recording") {
       timeEl.textContent = `${formatLooperTime(lp.duration_secs)} / ${formatLooperTime(lp.max_secs)}`;
     } else if (lp.duration_secs > 0) {
       timeEl.textContent = `${formatLooperTime(lp.position_secs)} / ${formatLooperTime(lp.duration_secs)}`;
@@ -573,7 +578,9 @@ function applyLooperSnapshotToDeck(lp: LooperTelemetry) {
   const fill = document.getElementById("looperProgressFill") as HTMLElement | null;
   if (fill) {
     let pct = 0;
-    if (st === "recording" && lp.max_secs > 0) {
+    if (st === "count_in" && (lp.count_in_total || 0) > 0) {
+      pct = Math.min(100, ((lp.count_in_beat || 0) / (lp.count_in_total || 1)) * 100);
+    } else if (st === "recording" && lp.max_secs > 0) {
       pct = Math.min(100, (lp.duration_secs / lp.max_secs) * 100);
     } else if (lp.duration_secs > 0) {
       pct = Math.min(100, (lp.position_secs / lp.duration_secs) * 100);
@@ -586,16 +593,65 @@ function applyLooperSnapshotToDeck(lp: LooperTelemetry) {
   const btnRec = document.getElementById("looperBtnRecord") as HTMLButtonElement | null;
   const btnDub = document.getElementById("looperBtnDub") as HTMLButtonElement | null;
   const btnPlay = document.getElementById("looperBtnPlay") as HTMLButtonElement | null;
+  const btnPause = document.getElementById("looperBtnPause") as HTMLButtonElement | null;
   const btnStop = document.getElementById("looperBtnStop") as HTMLButtonElement | null;
+  const btnUndo = document.getElementById("looperBtnUndo") as HTMLButtonElement | null;
+  const btnRedo = document.getElementById("looperBtnRedo") as HTMLButtonElement | null;
   const btnClear = document.getElementById("looperBtnClear") as HTMLButtonElement | null;
+  const btnSaveDi = document.getElementById("looperSaveDiBtn") as HTMLButtonElement | null;
 
-  btnRec?.classList.toggle("active-rec", st === "recording");
+  btnRec?.classList.toggle("active-rec", st === "recording" || st === "count_in");
   btnDub?.classList.toggle("active-dub", st === "overdubbing");
   btnPlay?.classList.toggle("active-play", st === "playing");
+  btnPause?.classList.toggle("active-pause", st === "paused");
   btnStop?.classList.toggle("active-stop", st === "stopped");
+
+  if (btnPause) {
+    const lbl = btnPause.querySelector<HTMLElement>(".looper-btn-lbl");
+    const glyph = btnPause.querySelector<HTMLElement>(".looper-btn-glyph");
+    if (st === "paused") {
+      if (lbl) lbl.textContent = "Resume";
+      if (glyph) glyph.textContent = "▶";
+    } else {
+      if (lbl) lbl.textContent = "Pause";
+      if (glyph) glyph.textContent = "❚❚";
+    }
+    btnPause.disabled = !hasLoop && st !== "count_in";
+  }
   if (btnPlay) btnPlay.disabled = !hasLoop;
   if (btnStop) btnStop.disabled = st === "empty" || st === "stopped";
-  if (btnClear) btnClear.disabled = !hasLoop;
+  if (btnUndo) btnUndo.disabled = !lp.can_undo && st !== "count_in";
+  if (btnRedo) btnRedo.disabled = !lp.can_redo;
+  if (btnClear) btnClear.disabled = !hasLoop && !lp.can_redo && st !== "count_in";
+  if (btnSaveDi) btnSaveDi.disabled = lp.duration_secs <= 0.001;
+}
+
+let otaGrPeakDb = 0;
+let otaGrPeakTs = 0;
+
+function applyOtaGrMeter(grDbRaw: number, now: number) {
+  const fill = document.getElementById("otaGrFill") as HTMLElement | null;
+  if (!fill) return;
+  const grDb = Math.max(0, Math.min(30, Number.isFinite(grDbRaw) ? grDbRaw : 0));
+  if (grDb >= otaGrPeakDb || now - otaGrPeakTs > 900) {
+    otaGrPeakDb = grDb;
+    otaGrPeakTs = now;
+  } else {
+    otaGrPeakDb = Math.max(grDb, otaGrPeakDb - 0.35);
+  }
+  const pct = (grDb / 30) * 100;
+  const peakPct = (otaGrPeakDb / 30) * 100;
+  fill.style.width = `${pct.toFixed(1)}%`;
+  const peakEl = document.getElementById("otaGrPeak") as HTMLElement | null;
+  if (peakEl) {
+    peakEl.style.left = `${peakPct.toFixed(1)}%`;
+    peakEl.style.opacity = otaGrPeakDb > 0.3 ? "1" : "0";
+  }
+  const readout = document.getElementById("otaGrDb");
+  if (readout) {
+    readout.textContent = grDb > 0.05 ? `-${grDb.toFixed(1)} dB` : "0.0 dB";
+    readout.classList.toggle("active", grDb > 0.5);
+  }
 }
 
 function updateTapeEchoStatusLive(el: HTMLElement, block: SlotBlock, bpm: number) {
@@ -805,6 +861,8 @@ function syncMetersDom(t: TelemetryFrame, forceText = false) {
       lastMeterSlotIdx = selected.slot;
       meterState.slotIn = makeMeterChannel();
       meterState.slotOut = makeMeterChannel();
+      otaGrPeakDb = 0;
+      otaGrPeakTs = 0;
     }
     const sm = t.slot_meters?.[selected.slot];
     if (sm) {
@@ -817,6 +875,9 @@ function syncMetersDom(t: TelemetryFrame, forceText = false) {
       paintBarAndPeak("slotMeterOut", "slotMeterOutPeak", sm.out_rms_db, meterState.slotOut.holdDb);
       document.getElementById("slotClipInLed")?.classList.toggle("lit", meterState.slotIn.clipped);
       document.getElementById("slotClipOutLed")?.classList.toggle("lit", meterState.slotOut.clipped);
+      applyOtaGrMeter(sm.gain_reduction_db ?? 0, now);
+    } else {
+      applyOtaGrMeter(0, now);
     }
     const selSlot = selected.slot;
     const lp = t.loopers?.find((x) => x.slot === selSlot);
@@ -2541,7 +2602,13 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
   }
 
   const isConvReverb = block.plugin_uid === "builtin:conv_reverb";
-  const isFreeverb = block.plugin_uid === "builtin:freeverb";
+  const isOtaComp = block.plugin_uid === "builtin:ota_comp";
+  const quickPresetLabel =
+    block.plugin_uid === "builtin:freeverb"
+      ? "Freeverb Presets"
+      : block.plugin_uid === "builtin:ota_comp"
+        ? "OTA Compressor Presets"
+        : null;
   const isTapeEcho = block.plugin_uid === "builtin:delay";
   const isLooper = block.plugin_uid === "builtin:looper";
   const isFileBlock = block.plugin_uid === "builtin:ir_cab" || block.plugin_uid === "builtin:nam";
@@ -2729,22 +2796,53 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
               duration_secs: 0,
               max_secs: 600,
               overdubs: 0,
+              can_undo: false,
+              can_redo: false,
+              count_in_beat: 0,
+              count_in_total: 0,
             };
-            const actions: { id: string; key: "record" | "dub" | "play" | "stop" | "clear"; glyph: string; label: string; title: string }[] = [
-              { id: "looperBtnRecord", key: "record", glyph: "●", label: "Record", title: "Start a fresh recording (press again to close loop & play)" },
+            const countInNorm = block.params?.["1"] ?? 0;
+            const countInIdx = Math.max(0, Math.min(4, Math.round(countInNorm * 4)));
+            const countInChoices: { idx: number; label: string; title: string }[] = [
+              { idx: 0, label: "Off", title: "Record immediately without count-in clicks" },
+              { idx: 1, label: "2", title: "2-click count-in at global tempo before recording" },
+              { idx: 2, label: "4", title: "4-click count-in at global tempo before recording" },
+              { idx: 3, label: "6", title: "6-click count-in at global tempo before recording" },
+              { idx: 4, label: "8", title: "8-click count-in at global tempo before recording" },
+            ];
+            const tempoBpm = Math.round(s.rig.tempo_bpm || 120);
+            const actions: { id: string; key: "record" | "dub" | "play" | "pause" | "stop" | "undo" | "redo" | "clear"; glyph: string; label: string; title: string }[] = [
+              { id: "looperBtnRecord", key: "record", glyph: "●", label: "Record", title: "Start a fresh recording (with Count-In if enabled; press again to close loop & play)" },
               { id: "looperBtnDub", key: "dub", glyph: "⊕", label: "Dub", title: "Layer overdubs onto the playing loop (press again to exit overdub)" },
               { id: "looperBtnPlay", key: "play", glyph: "▶", label: "Play", title: "Play recorded loop (or finish recording and play)" },
-              { id: "looperBtnStop", key: "stop", glyph: "■", label: "Stop", title: "Stop playback while keeping loop stored" },
+              { id: "looperBtnPause", key: "pause", glyph: lp.state === "paused" ? "▶" : "❚❚", label: lp.state === "paused" ? "Resume" : "Pause", title: "Pause playback at the current position / Resume from where you paused" },
+              { id: "looperBtnStop", key: "stop", glyph: "■", label: "Stop", title: "Stop playback and rewind to 00:00.0 while keeping loop stored" },
+              { id: "looperBtnUndo", key: "undo", glyph: "↶", label: "Undo", title: "Undo the last recorded or dubbed loop layer" },
+              { id: "looperBtnRedo", key: "redo", glyph: "↷", label: "Redo", title: "Restore the undone recorded or dubbed loop layer" },
               { id: "looperBtnClear", key: "clear", glyph: "✕", label: "Clear", title: "Erase stored loop immediately" },
             ];
             return `<div class="looper-deck" id="looperDeck" data-slot="${slot}" data-state="${escapeHtml(lp.state)}">
               <div class="looper-status-row">
                 <div class="looper-status-left">
                   <span class="looper-led" id="looperStateLed" data-state="${escapeHtml(lp.state)}" aria-hidden="true"></span>
-                  <span class="looper-state-pill" id="looperStatePill" data-state="${escapeHtml(lp.state)}">${escapeHtml(lp.state.toUpperCase())}</span>
+                  <span class="looper-state-pill" id="looperStatePill" data-state="${escapeHtml(lp.state)}">${escapeHtml(lp.state === "count_in" ? `COUNT-IN ${lp.count_in_beat || 1} / ${lp.count_in_total || 4}` : lp.state.toUpperCase())}</span>
                   <span class="looper-time" id="looperTimeReadout">${lp.duration_secs > 0 ? `${formatLooperTime(lp.position_secs)} / ${formatLooperTime(lp.duration_secs)}` : "00:00.0 / 00:00.0"}</span>
                 </div>
-                <span class="looper-meta" id="looperDubBadge">${lp.overdubs > 0 ? `Overdubs: ${lp.overdubs}` : "Ready · Max 10:00"}</span>
+                <div class="looper-status-right">
+                  <div class="looper-countin-wrap" title="Metronome count-in clicks before recording (follows Global Tempo: ${tempoBpm} BPM)">
+                    <span class="label-xs">Count-In (${tempoBpm} BPM)</span>
+                    <div class="seg looper-countin-seg" id="looperCountInSeg">
+                      ${countInChoices
+                        .map(
+                          (c) =>
+                            `<button type="button" data-looper-count-in="${c.idx}" class="${countInIdx === c.idx ? "active" : ""}" title="${escapeHtml(c.title)}">${c.label}</button>`,
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+                  <span class="looper-meta" id="looperDubBadge">${lp.overdubs > 0 ? `Overdubs: ${lp.overdubs}` : "Ready · Max 10:00"}</span>
+                  <button type="button" class="btn looper-save-di-btn" id="looperSaveDiBtn" ${lp.duration_secs <= 0.001 ? "disabled" : ""} title="Export the recorded/dubbed loop as a .wav file in your DI Library">⬇ Save to DI…</button>
+                </div>
               </div>
               <div class="looper-progress-track" aria-hidden="true">
                 <div class="looper-progress-fill" id="looperProgressFill" data-state="${escapeHtml(lp.state)}" style="width:0%"></div>
@@ -2760,7 +2858,7 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
                     return `<div class="looper-btn-col">
                       <button type="button" class="btn looper-btn looper-btn-${a.key}" id="${a.id}" data-looper-action="${a.key}" title="${escapeHtml(a.title)}">
                         <span class="looper-btn-glyph">${a.glyph}</span>
-                        <span>${a.label}</span>
+                        <span class="looper-btn-lbl">${a.label}</span>
                       </button>
                       <button type="button" class="btn looper-midi-btn ${learning ? "warn-pill" : badge ? "active-pill" : ""}" data-looper-midi="${a.key}" title="${badge ? `MIDI ${a.label} bound to ${escapeHtml(badge)} · Click to re-learn` : `MIDI Learn a footswitch for Looper ${a.label}`}">${learning ? "MIDI…" : badge ? `M ${escapeHtml(badge)}` : "M"}</button>
                     </div>`;
@@ -2773,14 +2871,37 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
     }
 
     ${
-      isFreeverb && presets.length > 0
+      isOtaComp
+        ? `<div class="ota-gr-panel" id="otaGrPanel" title="Live OTA Gain Reduction / Envelope depth (0 to -30 dB)">
+            <div class="ota-gr-head">
+              <span class="label-xs">Gain Reduction (OTA Envelope)</span>
+              <span class="ota-gr-readout" id="otaGrDb">0.0 dB</span>
+            </div>
+            <div class="ota-gr-track">
+              <div class="ota-gr-fill" id="otaGrFill" style="width:0%"></div>
+              <div class="ota-gr-peak" id="otaGrPeak" style="left:0%;opacity:0"></div>
+            </div>
+            <div class="ota-gr-scale">
+              <span>0 dB</span>
+              <span>-6</span>
+              <span>-12</span>
+              <span>-18</span>
+              <span>-24</span>
+              <span>-30 dB</span>
+            </div>
+          </div>`
+        : ""
+    }
+
+    ${
+      quickPresetLabel && presets.length > 0
         ? `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:14px;padding:8px 12px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;flex-wrap:wrap">
-            <span class="label-xs">Freeverb Presets</span>
-            <div class="seg" id="freeverbPresetSeg">
+            <span class="label-xs">${quickPresetLabel}</span>
+            <div class="seg" id="quickPresetSeg">
               ${presets
                 .map(
                   (p) =>
-                    `<button type="button" data-fv-preset="${p.preset_number}" data-fv-name="${escapeHtml(p.name)}" class="${block.preset_name === p.name ? "active" : ""}">${escapeHtml(p.name)}</button>`,
+                    `<button type="button" data-quick-preset="${p.preset_number}" data-quick-preset-name="${escapeHtml(p.name)}" class="${block.preset_name === p.name ? "active" : ""}">${escapeHtml(p.name)}</button>`,
                 )
                 .join("")}
             </div>
@@ -3130,10 +3251,10 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
     apiPost("/api/chain/slot/preset", { slot, preset_number, preset_name });
   });
 
-  el.querySelectorAll<HTMLButtonElement>("#freeverbPresetSeg [data-fv-preset]").forEach((btn) => {
+  el.querySelectorAll<HTMLButtonElement>("#quickPresetSeg [data-quick-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const preset_number = parseInt(btn.dataset.fvPreset || "0", 10);
-      const preset_name = btn.dataset.fvName || btn.textContent?.trim() || null;
+      const preset_number = parseInt(btn.dataset.quickPreset || "0", 10);
+      const preset_name = btn.dataset.quickPresetName || btn.textContent?.trim() || null;
       apiPost("/api/chain/slot/preset", { slot, preset_number, preset_name });
     });
   });
@@ -3176,6 +3297,38 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
   if (isLooper) {
     const initialLp = lastTelemetry?.loopers?.find((x) => x.slot === slot);
     if (initialLp) applyLooperSnapshotToDeck(initialLp);
+    el.querySelectorAll<HTMLButtonElement>("#looperCountInSeg [data-looper-count-in]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.looperCountIn || "0", 10);
+        const norm = Math.max(0, Math.min(1, idx / 4));
+        if (!block.params) block.params = {};
+        block.params["1"] = norm;
+        el.querySelectorAll<HTMLButtonElement>("#looperCountInSeg [data-looper-count-in]").forEach((b) =>
+          b.classList.toggle("active", b === btn),
+        );
+        apiPost("/api/chain/slot/param", { slot, param_index: 1, value: norm }).catch(() => {});
+      });
+    });
+    el.querySelector("#looperSaveDiBtn")?.addEventListener("click", () => {
+      const defaultName = `${s.rig.name || "RigBuilder"} Loop`;
+      openPromptModal(
+        "Save Loop to DI Library (.wav)",
+        {
+          label: "Name for this exported stereo WAV loop (saved in RigBuilder's DI Library):",
+          defaultValue: defaultName,
+          confirmText: "Save .wav",
+        },
+        async (val) => {
+          const trimmed = val.trim();
+          if (!trimmed) return;
+          try {
+            await apiPost("/api/chain/slot/looper/save-di", { slot, name: trimmed });
+          } catch (err) {
+            showToast(`Failed to save loop: ${err}`, false);
+          }
+        },
+      );
+    });
     el.querySelectorAll<HTMLButtonElement>("[data-looper-action]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const action = btn.dataset.looperAction!;

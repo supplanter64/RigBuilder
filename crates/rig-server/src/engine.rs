@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use parking_lot::Mutex;
 use qrcode::{render::svg, QrCode};
 use rig_audio::{
-    save_di_wav, AudioDevices, AudioEngine, AudioStreamConfig, CustomWavClip, MidiEventMsg,
+    save_di_wav, save_exact_wav, AudioDevices, AudioEngine, AudioStreamConfig, CustomWavClip, MidiEventMsg,
     MidiManager, MidiPortInfo, TestGuitarStyle,
 };
 use rig_core::{
@@ -38,6 +38,7 @@ struct CachedSlotRuntime {
     ui_controller: Option<Arc<dyn rig_dsp::PluginUiController>>,
     ir_preview: Option<IrPreviewInfo>,
     looper_handle: Option<Arc<rig_dsp::LooperSharedState>>,
+    gr_handle: Option<Arc<std::sync::atomic::AtomicU32>>,
 }
 
 impl CachedSlotRuntime {
@@ -50,6 +51,7 @@ impl CachedSlotRuntime {
             ui_controller: proc.ui_controller(),
             ir_preview: proc.ir_preview(),
             looper_handle: proc.looper_handle(),
+            gr_handle: proc.gr_handle(),
         }
     }
 }
@@ -748,11 +750,38 @@ impl RigEngine {
         } else {
             None
         };
-        let slot_meters = if meters_on {
+        let (loopers, gr_values): (Vec<rig_core::LooperTelemetry>, Vec<f32>) = {
+            let meta = self.slot_meta.lock();
+            let mut lps = Vec::new();
+            let mut grs = vec![0.0_f32; slot_count];
+            for (slot, opt) in meta.iter().enumerate() {
+                if let Some(rt) = opt.as_ref().and_then(|m| m.runtime.as_ref()) {
+                    if let Some(h) = rt.looper_handle.as_ref() {
+                        lps.push(h.snapshot(slot));
+                    }
+                    if slot < grs.len() {
+                        if let Some(gh) = rt.gr_handle.as_ref() {
+                            let v = f32::from_bits(gh.load(Ordering::Relaxed));
+                            if v.is_finite() && v > 0.0 {
+                                grs[slot] = (v * 10.0).round() * 0.1;
+                            }
+                        }
+                    }
+                }
+            }
+            (lps, grs)
+        };
+        let has_any_gr = gr_values.iter().any(|&v| v > 0.0);
+        let mut slot_meters = if meters_on {
             handle.telemetry.slot_meters_snapshot(slot_count)
+        } else if has_any_gr {
+            vec![rig_core::SlotMeterLevel::default(); slot_count]
         } else {
             Vec::new()
         };
+        for (sm, &gr) in slot_meters.iter_mut().zip(gr_values.iter()) {
+            sm.gain_reduction_db = gr;
+        }
         let tuner = if self.tuner_active.load(Ordering::Relaxed) {
             let mut raw = [0.0_f32; TUNER_WINDOW_SIZE];
             handle.telemetry.copy_latest_tuner_samples(&mut raw);
@@ -760,16 +789,6 @@ impl RigEngine {
         } else {
             rig_core::TunerReading::default()
         };
-        let loopers: Vec<rig_core::LooperTelemetry> = self
-            .slot_meta
-            .lock()
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, opt)| {
-                let h = opt.as_ref()?.runtime.as_ref()?.looper_handle.as_ref()?;
-                Some(h.snapshot(slot))
-            })
-            .collect();
         TelemetryFrame {
             input_rms_db: snap.in_rms_db,
             input_peak_db: snap.in_peak_db,
@@ -819,6 +838,8 @@ impl RigEngine {
             rig_dsp::LooperCommand::Record
                 | rig_dsp::LooperCommand::Dub
                 | rig_dsp::LooperCommand::Play
+                | rig_dsp::LooperCommand::Pause
+                | rig_dsp::LooperCommand::Redo
         ) {
             let bypassed = self
                 .active_rig
@@ -835,6 +856,66 @@ impl RigEngine {
 
         handle.send_command(cmd);
         Ok(handle.snapshot(slot))
+    }
+
+    /// Export the recorded/dubbed stereo loop in `slot` directly to RigBuilder's DI Library (`.wav`)
+    /// and add it to the Recent DI Loops list so it can be replayed hands-free in any rig.
+    pub fn save_looper_to_di(&self, slot: usize, name: Option<String>) -> Result<serde_json::Value> {
+        let proc_arc = self
+            .slot_processors
+            .lock()
+            .get(slot)
+            .and_then(|p| p.clone())
+            .ok_or_else(|| anyhow!("Slot {} is empty", slot + 1))?;
+        let exported = {
+            let g = proc_arc.lock();
+            g.export_looper_wav()
+        }
+        .ok_or_else(|| anyhow!("No recorded loop in Slot {} to save", slot + 1))?;
+
+        let (sr, left, right) = exported;
+        let rig_name = self.active_rig.lock().name.clone();
+        let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S").to_string();
+        let raw_name = name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| format!("{} Loop {}", rig_name, stamp));
+        let safe: String = raw_name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let stem = safe.trim();
+        let final_stem = if stem.is_empty() { "Looper" } else { stem };
+        let dest = self.storage.di_dir().join(format!("{}.wav", final_stem));
+        let dur = save_exact_wav(&dest, sr, &left, &right)?;
+        let path_str = dest.to_string_lossy().to_string();
+
+        // Register at the top of Recent DI Loops (up to 7) without interrupting live guitar playback.
+        {
+            let mut cfg = self.config.lock();
+            cfg.recent_di_wavs.retain(|p| p != &path_str);
+            cfg.recent_di_wavs.insert(0, path_str.clone());
+            cfg.recent_di_wavs.truncate(7);
+            let _ = self.storage.save_config(&cfg);
+        }
+        self.emit_state_changed();
+        self.emit_toast(
+            format!("Saved loop \"{}\" ({:.1}s) to DI Library", final_stem, dur),
+            true,
+        );
+        Ok(serde_json::json!({
+            "name": final_stem,
+            "path": path_str,
+            "duration_secs": dur,
+        }))
     }
 
     pub fn full_state(&self) -> FullStateDto {

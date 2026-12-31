@@ -30,7 +30,7 @@ Issues and Pull Requests are currently closed—I may open up the Discussions ar
     - **Space Convolution Reverb** (2-stage amortized partitioned stereo FFT convolver with `.wav`, `.aif`/`.aiff`, and `.sdir` loading, 7 built-in spaces including *Another World*, +1 octave **Shimmer**, stereo wet **Mod & Mod Rate**, Low/High Cut & Shelf EQ with live IR/EQ visualizers, and **Trails** spillover on bypass)
     - **Tape Echo** (unity-dry Mix taper, dual-band **Wow & Flutter** with 4-point cubic Hermite interpolation, warm tape saturation, Mono/Wide/Ping-Pong spread, **Trails** spillover, and **Tempo Sync** across 19 musical note fractions `1/1` through `1/64 triplet`)
     - **Looper** (up to **10-minute** stereo real-time looper droppable into any slot with **Record**, **Dub**, **Play**, **Stop**, **Clear**, **Loop Mix** level, click-free seam crossfades, live progress/overdub counter, and per-button MIDI Learn)
-    - **Signal Splitter**, **Signal Mixer**, **Optical Comp**, **Tube Screamer**, **Clean Boost**, **Tone Shaper EQ**, **Dimension Chorus**, **Studio Plate Reverb**, and **Volume Pedal**
+    - **Signal Splitter**, **Signal Mixer**, **Optical Comp**, **Tube Screamer**, **Clean Boost**, **Tone Shaper EQ**, **Dimension Chorus**, **Freeverb**, and **Volume Pedal**
   - Built-in **Chromatic YIN Tuner** and **Consolidated Local Capture Library** (`<data_dir>/{nam,irs,reverbs}`).
 
 - **AU, VST3 & LV2 Plugin Hosting (`rig-plugins` + `rig-scan`)**
@@ -215,7 +215,7 @@ RigBuilder/
 ├── scripts/release-macos.sh    # One-command macOS Universal DMG, GitHub Release & Homebrew tap script
 ├── crates/
 │   ├── rig-core/               # Rig/Setlist/Scene/MIDI/UI-profile model, Undo/Redo, drafts, JSON storage
-│   ├── rig-dsp/                # Lock-free DSP graph, Tuner, Global EQ, NAM, IR Cab, Freeverb, Space Convolution, Tape Echo, Looper
+│   ├── rig-dsp/                # Lock-free DSP graph, Tuner, Global EQ, NAM, IR Cab, OTA Compressor, Freeverb, Space Convolution, Tape Echo, Looper
 │   ├── rig-plugins/            # AU, VST3 (rack) & LV2 (liblilv) host + crash-isolated rig-scan binary
 │   ├── rig-audio/              # Direct ALSA duplex (Linux) + CoreAudio/PipeWire (cpal) + MIDI (midir)
 │   └── rig-server/             # Embedded Axum HTTP/WS server, LAN QR, cross-platform sync & UDP peer discovery
@@ -242,5 +242,5 @@ RigBuilder/
 - RigBuilder's original source code is licensed under the **MIT License** — see [LICENSE](LICENSE).
 - **VST3 Hosting (`vendor/rack`)**: Built on `rack` (MIT / Apache-2.0). When built on desktop platforms with VST3 support enabled, `vendor/rack/build.rs` fetches the **Steinberg VST3 SDK** at build time, which is dual-licensed by Steinberg under **GPLv3** or the **Proprietary Steinberg VST3 License**. If you redistribute pre-compiled binaries built with VST3 support, you must comply with one of those two Steinberg license options.
 - **LV2 Hosting**: Dynamically loads `liblilv-0` (ISC License) at runtime if present on the host system.
-- **Built-in Freeverb**: Based on Jezar at Dreampoint's public-domain Freeverb algorithm and the STK / TooB Freeverb MIT-licensed tuning (`rerdavies/ToobAmp`).
+- **Built-in Freeverb & OTA Compressor**: Based on Jezar at Dreampoint's public-domain Freeverb algorithm and the MIT-licensed STK / TooB Freeverb and TooB OTA Compressor circuit models (`rerdavies/ToobAmp`).
 - **Third-Party Trademarks**: Audio plugin format and platform names referenced for technical compatibility (such as Audio Units, VST3, LV2, and Neural Amp Modeler) belong to their respective owners; no affiliation or endorsement is implied.

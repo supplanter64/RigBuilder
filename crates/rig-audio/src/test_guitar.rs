@@ -133,6 +133,32 @@ pub fn save_di_wav(path: &Path, sample_rate: u32, left: &[f32], right: &[f32]) -
     Ok((n - start) as f32 / sr as f32)
 }
 
+/// Write a stereo buffer to a 32-bit float WAV file verbatim (without trimming leading silence),
+/// preserving exact loop boundaries and bar timing.
+pub fn save_exact_wav(path: &Path, sample_rate: u32, left: &[f32], right: &[f32]) -> Result<f32> {
+    let n = left.len().min(right.len());
+    if n == 0 {
+        return Err(anyhow!("No audio captured"));
+    }
+    let sr = sample_rate.max(8000);
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: sr,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut writer = hound::WavWriter::create(path, spec)
+        .map_err(|e| anyhow!("Failed to create WAV '{}': {}", path.display(), e))?;
+    for i in 0..n {
+        let l = if left[i].is_finite() { left[i].clamp(-1.0, 1.0) } else { 0.0 };
+        let r = if right[i].is_finite() { right[i].clamp(-1.0, 1.0) } else { 0.0 };
+        writer.write_sample(l)?;
+        writer.write_sample(r)?;
+    }
+    writer.finalize()?;
+    Ok(n as f32 / sr as f32)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TestGuitarStyle {

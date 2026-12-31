@@ -1266,18 +1266,18 @@ fn test_cross_platform_plugin_substitution_rules_preview_import_and_persist() {
     assert_eq!(r_before.compatibility, "partial");
     assert_eq!(r_before.plugin_checks[0].status, "missing");
 
-    // Save a substitution rule on device B: CosmicVerb -> builtin:reverb (Studio Plate)
+    // Save a substitution rule on device B: CosmicVerb -> builtin:freeverb (Freeverb)
     let saved = eng_b
         .set_sync_substitutions(vec![rig_core::PluginSubstitutionRule {
             source_name: "CosmicVerb".into(),
             source_format: None,
-            target_uid: "builtin:reverb".into(),
+            target_uid: "builtin:freeverb".into(),
             target_name: String::new(),
             target_format: None,
         }])
         .unwrap();
     assert_eq!(saved.len(), 1);
-    assert_eq!(saved[0].target_name, "Studio Plate");
+    assert_eq!(saved[0].target_name, "Freeverb");
     assert_eq!(saved[0].target_format, Some(rig_core::PluginFormat::Builtin));
 
     // Preview now reports "mapped" with via_rule = true!
@@ -1288,10 +1288,10 @@ fn test_cross_platform_plugin_substitution_rules_preview_import_and_persist() {
     assert!(r_after.plugin_checks[0].via_rule);
     assert_eq!(
         r_after.plugin_checks[0].mapped_to_uid.as_deref(),
-        Some("builtin:reverb")
+        Some("builtin:freeverb")
     );
 
-    // Import bundle into B: slot 0 is rewritten cleanly to Studio Plate with cleared incompatible state/params
+    // Import bundle into B: slot 0 is rewritten cleanly to Freeverb with cleared incompatible state/params
     let bundle = eng_a
         .export_rig_bundle(rig_server::sync::SyncExportOpts {
             rig_ids: Some(vec![rig.id.clone()]),
@@ -1315,8 +1315,8 @@ fn test_cross_platform_plugin_substitution_rules_preview_import_and_persist() {
 
     let imported = eng_b.storage.load_rig(&rig.id).unwrap();
     let b0 = imported.slots[0].as_ref().expect("slot 0 substituted");
-    assert_eq!(b0.plugin_uid, "builtin:reverb");
-    assert_eq!(b0.name, "Studio Plate");
+    assert_eq!(b0.plugin_uid, "builtin:freeverb");
+    assert_eq!(b0.name, "Freeverb");
     assert_eq!(b0.format, rig_core::PluginFormat::Builtin);
     assert!(b0.state_b64.is_none());
     assert!(b0.params.is_empty());
@@ -1324,7 +1324,7 @@ fn test_cross_platform_plugin_substitution_rules_preview_import_and_persist() {
     // Persistence check: reload engine B from disk and verify substitution rule persisted
     let eng_b_reloaded = RigEngine::new(Storage::new(dir_b.clone()).unwrap()).unwrap();
     assert_eq!(eng_b_reloaded.get_sync_substitutions().len(), 1);
-    assert_eq!(eng_b_reloaded.get_sync_substitutions()[0].target_uid, "builtin:reverb");
+    assert_eq!(eng_b_reloaded.get_sync_substitutions()[0].target_uid, "builtin:freeverb");
 
     let _ = std::fs::remove_dir_all(dir_a);
     let _ = std::fs::remove_dir_all(dir_b);
@@ -1899,8 +1899,9 @@ fn test_builtin_looper_slot_actions_telemetry_and_midi() {
     engine.load_plugin_into_slot(0, "builtin:looper", None).unwrap();
     let st = engine.full_state();
     let rt = st.slot_runtimes[0].as_ref().expect("slot 0 looper runtime");
-    assert_eq!(rt.params.len(), 1);
+    assert_eq!(rt.params.len(), 2);
     assert_eq!(rt.params[0].name, "Loop Mix");
+    assert_eq!(rt.params[1].name, "Count-In");
 
     // Telemetry should report the looper with 600s (10-minute) max capacity
     let tel = engine.telemetry();
@@ -1908,11 +1909,30 @@ fn test_builtin_looper_slot_actions_telemetry_and_midi() {
     assert_eq!(tel.loopers[0].slot, 0);
     assert_eq!(tel.loopers[0].state, "empty");
     assert!((tel.loopers[0].max_secs - 600.0).abs() < 1.0);
+    assert!(!tel.loopers[0].can_undo);
+    assert!(!tel.loopers[0].can_redo);
 
     // Bypass slot 0, then trigger Record — should auto-enable slot 0 and queue command
     engine.set_slot_enabled(0, false).unwrap();
     engine.looper_action(0, "record").unwrap();
     assert!(engine.full_state().rig.slots[0].as_ref().unwrap().enabled);
+
+    // Pause, Undo, and Redo commands are accepted cleanly
+    engine.looper_action(0, "pause").unwrap();
+    engine.looper_action(0, "undo").unwrap();
+    engine.looper_action(0, "redo").unwrap();
+
+    // Save-to-DI on an empty looper returns a clean error (no recorded audio yet)
+    assert!(engine.save_looper_to_di(0, Some("Empty Test".into())).is_err());
+
+    // Load OTA Compressor into slot 1 and verify telemetry exposes GR cleanly
+    engine.load_plugin_into_slot(1, "builtin:ota_comp", None).unwrap();
+    let st2 = engine.full_state();
+    let ota_rt = st2.slot_runtimes[1]
+        .as_ref()
+        .expect("slot 1 OTA compressor runtime");
+    assert_eq!(ota_rt.params.len(), 5);
+    assert_eq!(ota_rt.presets.len(), 4);
 
     // Invalid action must error cleanly
     assert!(engine.looper_action(0, "bogus").is_err());

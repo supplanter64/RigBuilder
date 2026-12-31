@@ -4,6 +4,7 @@ use crate::freeverb::Freeverb;
 use crate::graph::AudioProcessor;
 use crate::looper::LooperBlock;
 use crate::nam::NamModel;
+use crate::ota_comp::OtaCompressor;
 use anyhow::Result;
 use rig_core::{ParameterDescriptor, PluginCategory, PluginDescriptor, PluginFormat};
 use rustfft::{num_complex::Complex, FftPlanner};
@@ -21,6 +22,7 @@ pub fn builtin_catalog() -> Vec<PluginDescriptor> {
         mk_desc("builtin:split", "Signal Splitter", PluginCategory::Utility),
         mk_desc("builtin:mix", "Signal Mixer", PluginCategory::Utility),
         mk_desc("builtin:compressor", "Optical Comp", PluginCategory::Dynamics),
+        mk_desc("builtin:ota_comp", "OTA Compressor", PluginCategory::Dynamics),
         mk_desc("builtin:overdrive", "Tube Screamer", PluginCategory::Distortion),
         mk_desc("builtin:boost", "Clean Boost", PluginCategory::Distortion),
         mk_desc("builtin:nam", "Tube Amp / NAM", PluginCategory::Amp),
@@ -28,7 +30,6 @@ pub fn builtin_catalog() -> Vec<PluginDescriptor> {
         mk_desc("builtin:eq3", "Tone Shaper EQ", PluginCategory::Eq),
         mk_desc("builtin:chorus", "Dimension Chorus", PluginCategory::Modulation),
         mk_desc("builtin:delay", "Tape Echo", PluginCategory::Delay),
-        mk_desc("builtin:reverb", "Studio Plate", PluginCategory::Reverb),
         mk_desc("builtin:freeverb", "Freeverb", PluginCategory::Reverb),
         mk_desc("builtin:conv_reverb", "Space Convolution", PluginCategory::Reverb),
         mk_desc("builtin:volume", "Volume Pedal", PluginCategory::Utility),
@@ -57,6 +58,7 @@ pub fn create_builtin(uid: &str, sample_rate: f32) -> Option<Box<dyn AudioProces
         "builtin:split" => Some(Box::new(SignalSplitterBlock::new())),
         "builtin:mix" => Some(Box::new(SignalMixerBlock::new())),
         "builtin:compressor" => Some(Box::new(OpticalComp::new(sample_rate))),
+        "builtin:ota_comp" => Some(Box::new(OtaCompressor::new(sample_rate))),
         "builtin:overdrive" => Some(Box::new(TubeOverdrive::new(sample_rate))),
         "builtin:boost" => Some(Box::new(CleanBoost::new(sample_rate))),
         "builtin:nam" => Some(Box::new(TubeAmpBlock::new(sample_rate))),
@@ -64,7 +66,6 @@ pub fn create_builtin(uid: &str, sample_rate: f32) -> Option<Box<dyn AudioProces
         "builtin:eq3" => Some(Box::new(ToneEq3::new(sample_rate))),
         "builtin:chorus" => Some(Box::new(DimensionChorus::new(sample_rate))),
         "builtin:delay" => Some(Box::new(TapeEcho::new(sample_rate))),
-        "builtin:reverb" => Some(Box::new(StudioPlate::new(sample_rate))),
         "builtin:freeverb" => Some(Box::new(Freeverb::new(sample_rate))),
         "builtin:conv_reverb" => Some(Box::new(SpaceConvolution::new(sample_rate))),
         "builtin:volume" => Some(Box::new(VolumePedal::new())),
@@ -1242,92 +1243,7 @@ impl AudioProcessor for TapeEcho {
     }
 }
 
-// ---------- 9. Studio Plate Reverb (Freeverb-inspired stereo FDN) ----------
-struct Comb { buf: Vec<f32>, idx: usize, filter: f32 }
-impl Comb {
-    fn new(len: usize) -> Self { Self { buf: vec![0.0; len.max(8)], idx: 0, filter: 0.0 } }
-    #[inline]
-    fn process(&mut self, x: f32, fb: f32, damp: f32) -> f32 {
-        let out = self.buf[self.idx];
-        self.filter = out * (1.0 - damp) + self.filter * damp;
-        self.buf[self.idx] = x + self.filter * fb;
-        self.idx = (self.idx + 1) % self.buf.len();
-        out
-    }
-    fn reset(&mut self) { self.buf.fill(0.0); self.filter = 0.0; }
-}
-
-struct Allpass { buf: Vec<f32>, idx: usize }
-impl Allpass {
-    fn new(len: usize) -> Self { Self { buf: vec![0.0; len.max(8)], idx: 0 } }
-    #[inline]
-    fn process(&mut self, x: f32) -> f32 {
-        let buf_out = self.buf[self.idx];
-        let out = -x + buf_out;
-        self.buf[self.idx] = x + buf_out * 0.5;
-        self.idx = (self.idx + 1) % self.buf.len();
-        out
-    }
-    fn reset(&mut self) { self.buf.fill(0.0); }
-}
-
-struct StudioPlate {
-    params: [f32; 2], // 0: decay, 1: damping
-    combs_l: [Comb; 4],
-    combs_r: [Comb; 4],
-    ap_l: [Allpass; 2],
-    ap_r: [Allpass; 2],
-}
-
-impl StudioPlate {
-    fn new(sr: f32) -> Self {
-        let scale = sr / 44100.0;
-        let sc = |n: usize| ((n as f32) * scale) as usize;
-        Self {
-            params: [0.55, 0.45],
-            combs_l: [Comb::new(sc(1116)), Comb::new(sc(1188)), Comb::new(sc(1277)), Comb::new(sc(1356))],
-            combs_r: [Comb::new(sc(1139)), Comb::new(sc(1211)), Comb::new(sc(1300)), Comb::new(sc(1379))],
-            ap_l: [Allpass::new(sc(556)), Allpass::new(sc(441))],
-            ap_r: [Allpass::new(sc(579)), Allpass::new(sc(464))],
-        }
-    }
-}
-
-impl AudioProcessor for StudioPlate {
-    fn process(&mut self, in_l: &[f32], in_r: &[f32], out_l: &mut [f32], out_r: &mut [f32]) {
-        let fb = 0.70 + self.params[0] * 0.25;
-        let damp = 0.10 + self.params[1] * 0.65;
-        for i in 0..in_l.len() {
-            let mono = (in_l[i] + in_r[i]) * 0.15;
-            let mut l = 0.0;
-            let mut r = 0.0;
-            for c in &mut self.combs_l { l += c.process(mono, fb, damp); }
-            for c in &mut self.combs_r { r += c.process(mono, fb, damp); }
-            for a in &mut self.ap_l { l = a.process(l); }
-            for a in &mut self.ap_r { r = a.process(r); }
-            out_l[i] = l;
-            out_r[i] = r;
-        }
-    }
-    fn set_param(&mut self, index: usize, value: f32) {
-        if index < self.params.len() { self.params[index] = value.clamp(0.0, 1.0); }
-    }
-    fn get_param(&self, index: usize) -> f32 { self.params.get(index).copied().unwrap_or(0.0) }
-    fn parameters(&self) -> Vec<ParameterDescriptor> {
-        vec![
-            ParameterDescriptor { index: 0, name: "Decay".into(), min: 0.0, max: 100.0, default_value: 0.55, value: self.params[0], unit: "%".into(), is_toggle: false, ..ParameterDescriptor::default() },
-            ParameterDescriptor { index: 1, name: "Damping".into(), min: 0.0, max: 100.0, default_value: 0.45, value: self.params[1], unit: "%".into(), is_toggle: false, ..ParameterDescriptor::default() },
-        ]
-    }
-    fn reset(&mut self) {
-        for c in &mut self.combs_l { c.reset(); }
-        for c in &mut self.combs_r { c.reset(); }
-        for a in &mut self.ap_l { a.reset(); }
-        for a in &mut self.ap_r { a.reset(); }
-    }
-}
-
-// ---------- 10. Volume / Expression Pedal ----------
+// ---------- 9. Volume / Expression Pedal ----------
 struct VolumePedal {
     params: [f32; 2], // 0: volume, 1: min_level
     smoothed: f32,
@@ -1360,7 +1276,7 @@ impl AudioProcessor for VolumePedal {
     fn reset(&mut self) { self.smoothed = self.params[0]; }
 }
 
-// ---------- 11. Signal Splitter Routing Block ----------
+// ---------- 10. Signal Splitter Routing Block ----------
 // Params: 0 = Mode (0: Y-Split, 0.33: A/B Balance, 0.67: Crossover, 1.0: L/R Split),
 //         1 = A/B Balance (0..1), 2 = Crossover Freq (80..4000 Hz)
 struct SignalSplitterBlock {
@@ -1394,7 +1310,7 @@ impl AudioProcessor for SignalSplitterBlock {
     fn reset(&mut self) {}
 }
 
-// ---------- 12. Signal Mixer Block ----------
+// ---------- 11. Signal Mixer Block ----------
 // Params: 0 = Path A Level (-48..+6 dB), 1 = Path A Pan (-1..+1),
 //         2 = Path B Level (-48..+6 dB), 3 = Path B Pan (-1..+1),
 //         4 = Invert Path B Phase (0/1 toggle)

@@ -106,6 +106,7 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/chain/slot/preset", post(load_slot_preset))
         .route("/api/chain/slot/file", post(set_slot_file))
         .route("/api/chain/slot/looper", post(slot_looper_action))
+        .route("/api/chain/slot/looper/save-di", post(slot_looper_save_di))
         .route("/api/chain/slot/gui", post(open_slot_gui))
         .route("/api/io/input", post(set_input))
         .route("/api/io/mix", post(set_mix))
@@ -853,6 +854,22 @@ async fn slot_looper_action(
 ) -> ApiResult {
     let looper = eng.looper_action(req.slot, &req.action)?;
     Ok(Json(json!({ "ok": true, "looper": looper })))
+}
+
+#[derive(Deserialize)]
+struct LooperSaveDiReq {
+    slot: usize,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+async fn slot_looper_save_di(
+    State(eng): State<Arc<RigEngine>>,
+    Json(req): Json<LooperSaveDiReq>,
+) -> ApiResult {
+    let file = tokio::task::spawn_blocking(move || eng.save_looper_to_di(req.slot, req.name))
+        .await??;
+    Ok(Json(json!({ "ok": true, "file": file })))
 }
 
 #[derive(Deserialize)]

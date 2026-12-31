@@ -946,7 +946,7 @@ pub struct PluginSubstitutionRule {
     /// Optional source format filter (`None` matches any format: AU, VST3, LV2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_format: Option<PluginFormat>,
-    /// Target local plugin UID on this device (e.g. `"vst3:..."`, `"lv2:..."`, `"builtin:reverb"`).
+    /// Target local plugin UID on this device (e.g. `"vst3:..."`, `"lv2:..."`, `"builtin:freeverb"`).
     pub target_uid: String,
     /// Cached target display name for UI display.
     #[serde(default)]
@@ -1089,6 +1089,9 @@ pub struct SlotMeterLevel {
     pub in_peak_db: f32,
     pub out_rms_db: f32,
     pub out_peak_db: f32,
+    /// Instantaneous compressor gain reduction in dB (`>= 0.0`, e.g. `6.5` = `-6.5 dB` GR).
+    #[serde(default)]
+    pub gain_reduction_db: f32,
 }
 
 /// Live audio telemetry streamed to UI clients at ~30 fps.
@@ -1146,12 +1149,20 @@ pub struct TelemetryFrame {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LooperTelemetry {
     pub slot: usize,
-    /// `"empty"` | `"recording"` | `"playing"` | `"overdubbing"` | `"stopped"`
+    /// `"empty"` | `"count_in"` | `"recording"` | `"playing"` | `"overdubbing"` | `"paused"` | `"stopped"`
     pub state: String,
     pub position_secs: f32,
     pub duration_secs: f32,
     pub max_secs: f32,
     pub overdubs: u32,
+    #[serde(default)]
+    pub can_undo: bool,
+    #[serde(default)]
+    pub can_redo: bool,
+    #[serde(default)]
+    pub count_in_beat: u8,
+    #[serde(default)]
+    pub count_in_total: u8,
 }
 
 fn default_neg_inf_db() -> f32 {

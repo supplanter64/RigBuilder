@@ -74,6 +74,14 @@ pub trait AudioProcessor: Send {
     fn looper_handle(&self) -> Option<Arc<crate::looper::LooperSharedState>> {
         None
     }
+    /// Export the current recorded/dubbed stereo loop buffer (`(sample_rate, left, right)`) off the RT thread.
+    fn export_looper_wav(&self) -> Option<(u32, Vec<f32>, Vec<f32>)> {
+        None
+    }
+    /// Optional lock-free atomic gain-reduction handle (`f32::to_bits()` in dB >= 0.0) for compressors.
+    fn gr_handle(&self) -> Option<Arc<AtomicU32>> {
+        None
+    }
     /// Optional non-RT tempo notification in BPM (30.0..=260.0) for tempo-synced effects.
     fn set_tempo(&mut self, _bpm: f32) {}
     /// Returns true when the processor supports Trails (spillover on bypass) and Trails is currently On.
@@ -414,6 +422,7 @@ impl SharedTelemetry {
                 in_peak_db: round1(f32::from_bits(self.slot_in_peak[i].load(Ordering::Relaxed))),
                 out_rms_db: round1(f32::from_bits(self.slot_out_rms[i].load(Ordering::Relaxed))),
                 out_peak_db: round1(f32::from_bits(self.slot_out_peak[i].load(Ordering::Relaxed))),
+                gain_reduction_db: 0.0,
             })
             .collect()
     }
@@ -1627,7 +1636,7 @@ mod tests {
 
         let delay0 = Arc::new(Mutex::new(create_builtin("builtin:delay", 48000.0).unwrap()));
         let boost1 = Arc::new(Mutex::new(create_builtin("builtin:boost", 48000.0).unwrap()));
-        let reverb2 = Arc::new(Mutex::new(create_builtin("builtin:reverb", 48000.0).unwrap()));
+        let reverb2 = Arc::new(Mutex::new(create_builtin("builtin:freeverb", 48000.0).unwrap()));
         let delay3 = Arc::new(Mutex::new(create_builtin("builtin:delay", 48000.0).unwrap()));
 
         for (slot, proc) in [(0, delay0), (1, boost1.clone()), (2, reverb2), (3, delay3)] {

@@ -357,15 +357,20 @@ export interface SlotMeterLevel {
   in_peak_db: number;
   out_rms_db: number;
   out_peak_db: number;
+  gain_reduction_db?: number;
 }
 
 export interface LooperTelemetry {
   slot: number;
-  state: "empty" | "recording" | "playing" | "overdubbing" | "stopped" | string;
+  state: "empty" | "count_in" | "recording" | "playing" | "overdubbing" | "paused" | "stopped" | string;
   position_secs: number;
   duration_secs: number;
   max_secs: number;
   overdubs: number;
+  can_undo?: boolean;
+  can_redo?: boolean;
+  count_in_beat?: number;
+  count_in_total?: number;
 }
 
 export interface TelemetryFrame {
