@@ -1015,6 +1015,20 @@ impl RigEngine {
         Ok(self.hotspot.status())
     }
 
+    pub fn test_hotspot(&self, duration_secs: Option<u32>) -> Result<rig_core::HotspotStatusDto> {
+        let secs = duration_secs.unwrap_or(180).clamp(30, 600);
+        let st = self.hotspot.request_test_hotspot(secs)?;
+        self.emit_toast(
+            format!(
+                "Testing standalone Wi-Fi \"{}\" for {}s — auto-reverts to Wi-Fi afterwards",
+                st.ssid, secs
+            ),
+            true,
+        );
+        self.emit_state_changed();
+        Ok(st)
+    }
+
     pub fn full_state(&self) -> FullStateDto {
         let rig = self.active_rig.lock().clone();
         let plugin_overrides = self.config.lock().plugin_param_overrides.clone();

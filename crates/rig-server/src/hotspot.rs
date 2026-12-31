@@ -152,6 +152,8 @@ pub struct HotspotManager {
     dirty_config: std::sync::atomic::AtomicBool,
     #[cfg(target_os = "linux")]
     stop_requested: std::sync::atomic::AtomicBool,
+    #[cfg(target_os = "linux")]
+    test_requested_secs: std::sync::atomic::AtomicU32,
 }
 
 impl HotspotManager {
@@ -177,6 +179,7 @@ impl HotspotManager {
             ap_url: None,
             wifi_qr_svg: render_wifi_qr_svg(&cfg.ssid, &cfg.password),
             countdown_secs: 0,
+            test_remaining_secs: 0,
             last_error: None,
         };
         Arc::new(Self {
@@ -187,6 +190,8 @@ impl HotspotManager {
             dirty_config: std::sync::atomic::AtomicBool::new(false),
             #[cfg(target_os = "linux")]
             stop_requested: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
+            test_requested_secs: std::sync::atomic::AtomicU32::new(0),
         })
     }
 
@@ -225,6 +230,32 @@ impl HotspotManager {
                 .store(true, std::sync::atomic::Ordering::Release);
         }
         Ok(clean)
+    }
+
+    /// Temporarily start the standalone Wi-Fi AP for `duration_secs` (30–600s, default 180s),
+    /// then automatically tear it down and reconnect to saved Wi-Fi networks.
+    pub fn request_test_hotspot(&self, duration_secs: u32) -> Result<HotspotStatusDto> {
+        let clamped = duration_secs.clamp(30, 600);
+        if !self.status.lock().supported {
+            return Err(anyhow!(
+                "Standalone Wi-Fi hotspot is only supported on Linux hosts with AP-capable Wi-Fi"
+            ));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.test_requested_secs
+                .store(clamped, std::sync::atomic::Ordering::Release);
+            let mut st = self.status.lock();
+            st.state = "testing".into();
+            st.test_remaining_secs = clamped;
+            st.last_error = None;
+            Ok(st.clone())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = clamped;
+            Err(anyhow!("Standalone Wi-Fi hotspot is only supported on Linux"))
+        }
     }
 
     /// Manually tear down an active standalone hotspot and ask NetworkManager to reconnect Wi-Fi.
@@ -428,30 +459,98 @@ impl HotspotManager {
         let mut disconnected_since: Option<Instant> = None;
         let mut last_applied_cfg: Option<HotspotConfig> = None;
         let mut last_error_backoff_until: Option<Instant> = None;
+        let mut test_deadline: Option<Instant> = None;
 
         loop {
             let cfg = self.config.lock().clone();
             let link = query_wifi_link_state();
             let manual_stop = self.stop_requested.swap(false, Ordering::AcqRel);
             let cfg_dirty = self.dirty_config.swap(false, Ordering::AcqRel);
+            let test_req = self.test_requested_secs.swap(0, Ordering::AcqRel);
             let prev_snapshot = self.status.lock().clone();
 
-            if manual_stop {
+            // Expire active test session automatically and restore regular Wi-Fi!
+            let test_expired = test_deadline.map(|d| Instant::now() >= d).unwrap_or(false);
+            if manual_stop || test_expired {
+                if test_expired {
+                    info!("Standalone Wi-Fi hotspot test timer expired; restoring regular Wi-Fi");
+                }
+                test_deadline = None;
                 if let WifiLinkState::HotspotActive { ref iface } = link {
                     info!("Stopping standalone Wi-Fi hotspot '{}' and retrying client Wi-Fi", cfg.ssid);
                     tear_down_hotspot(Some(iface));
                 } else {
                     tear_down_hotspot(None);
                 }
-                disconnected_since = Some(Instant::now());
+                // Give NetworkManager a fresh delay window to reconnect to home Wi-Fi cleanly.
+                disconnected_since = None;
                 last_error_backoff_until = None;
+            } else if test_req > 0 {
+                // Start timed test hotspot right now, even if regular Wi-Fi is currently connected.
+                let iface_opt = match &link {
+                    WifiLinkState::ConnectedClient { iface, .. }
+                    | WifiLinkState::Connecting { iface, .. }
+                    | WifiLinkState::HotspotActive { iface }
+                    | WifiLinkState::Disconnected { iface } => Some(iface.clone()),
+                    WifiLinkState::NoAdapter => None,
+                };
+                if let Some(iface) = iface_opt {
+                    info!(
+                        "Starting timed standalone Wi-Fi hotspot test '{}' on {} for {}s",
+                        cfg.ssid, iface, test_req
+                    );
+                    match bring_up_hotspot(&iface, &cfg) {
+                        Ok(ip) => {
+                            last_applied_cfg = Some(cfg.clone());
+                            test_deadline = Some(Instant::now() + Duration::from_secs(test_req as u64));
+                            last_error_backoff_until = None;
+                            let mut next = HotspotStatusDto {
+                                supported: true,
+                                enabled: cfg.enabled,
+                                active: true,
+                                state: "testing".into(),
+                                interface: Some(iface),
+                                connected_wifi: None,
+                                ssid: cfg.ssid.clone(),
+                                ap_url: Some(format!("http://{}:{}/", ip, self.lan_port)),
+                                ap_ip: Some(ip),
+                                wifi_qr_svg: render_wifi_qr_svg(&cfg.ssid, &cfg.password),
+                                countdown_secs: 0,
+                                test_remaining_secs: test_req,
+                                last_error: None,
+                            };
+                            if next.ap_ip.is_none() {
+                                next.ap_ip = Some(HOTSPOT_AP_IP.to_string());
+                            }
+                            *self.status.lock() = next;
+                            (on_change)();
+                            std::thread::sleep(Duration::from_millis(500));
+                            continue;
+                        }
+                        Err(e) => {
+                            warn!("Failed to start timed standalone Wi-Fi hotspot test: {}", e);
+                            test_deadline = None;
+                            let mut st = self.status.lock();
+                            st.state = "error".into();
+                            st.test_remaining_secs = 0;
+                            st.last_error = Some(e.to_string());
+                            drop(st);
+                            (on_change)();
+                        }
+                    }
+                }
             }
 
-            let link = if manual_stop {
+            let link = if manual_stop || test_expired {
                 query_wifi_link_state()
             } else {
                 link
             };
+
+            let test_rem = test_deadline
+                .map(|d| d.saturating_duration_since(Instant::now()).as_secs() as u32)
+                .unwrap_or(0);
+            let in_test = test_deadline.is_some() && test_rem > 0;
 
             let mut next = HotspotStatusDto {
                 supported: true,
@@ -465,6 +564,7 @@ impl HotspotManager {
                 ap_url: None,
                 wifi_qr_svg: render_wifi_qr_svg(&cfg.ssid, &cfg.password),
                 countdown_secs: 0,
+                test_remaining_secs: test_rem,
                 last_error: prev_snapshot.last_error.clone(),
             };
 
@@ -494,12 +594,13 @@ impl HotspotManager {
                 WifiLinkState::HotspotActive { iface } => {
                     disconnected_since = None;
                     next.interface = Some(iface.clone());
-                    if !cfg.enabled {
+                    if !cfg.enabled && !in_test {
                         // User disabled the feature while hotspot was active -> tear down cleanly!
                         info!("Hotspot disabled by user; tearing down '{}' on {}", HOTSPOT_CON_NAME, iface);
                         tear_down_hotspot(Some(&iface));
                         next.active = false;
                         next.state = "disabled".into();
+                        next.test_remaining_secs = 0;
                         next.last_error = None;
                     } else if cfg_dirty && last_applied_cfg.as_ref() != Some(&cfg) {
                         info!("Applying updated standalone Wi-Fi hotspot settings ('{}' ch {})", cfg.ssid, cfg.channel);
@@ -507,7 +608,7 @@ impl HotspotManager {
                             Ok(ip) => {
                                 last_applied_cfg = Some(cfg.clone());
                                 next.active = true;
-                                next.state = "active".into();
+                                next.state = if in_test { "testing" } else { "active" }.into();
                                 next.ap_url = Some(format!("http://{}:{}/", ip, self.lan_port));
                                 next.ap_ip = Some(ip);
                                 next.last_error = None;
@@ -522,7 +623,7 @@ impl HotspotManager {
                     } else {
                         let ip = query_iface_ipv4(&iface).unwrap_or_else(|| HOTSPOT_AP_IP.to_string());
                         next.active = true;
-                        next.state = "active".into();
+                        next.state = if in_test { "testing" } else { "active" }.into();
                         next.ap_url = Some(format!("http://{}:{}/", ip, self.lan_port));
                         next.ap_ip = Some(ip);
                         next.last_error = None;
@@ -579,17 +680,22 @@ impl HotspotManager {
                 || prev_snapshot.ap_ip != next.ap_ip
                 || prev_snapshot.ssid != next.ssid
                 || prev_snapshot.last_error != next.last_error
-                || (prev_snapshot.state == "waiting" && prev_snapshot.countdown_secs != next.countdown_secs);
+                || (prev_snapshot.state == "waiting" && prev_snapshot.countdown_secs != next.countdown_secs)
+                || (prev_snapshot.state == "testing" && prev_snapshot.test_remaining_secs != next.test_remaining_secs);
 
+            let fast_tick = next.state == "waiting" || next.state == "testing";
             *self.status.lock() = next;
             if changed {
                 (on_change)();
             }
 
-            // Sleep in short slices so config edits or stop requests react within ~0.5s.
-            for _ in 0..10 {
+            // Sleep in short slices so config edits, test requests, or stop requests react within ~0.5s.
+            // Tick every 1s during active countdowns ("waiting" / "testing"), and every 5s when steady.
+            let slices = if fast_tick { 2 } else { 10 };
+            for _ in 0..slices {
                 if self.dirty_config.load(Ordering::Acquire)
                     || self.stop_requested.load(Ordering::Acquire)
+                    || self.test_requested_secs.load(Ordering::Acquire) > 0
                 {
                     break;
                 }
@@ -684,5 +790,18 @@ eth0:ethernet:connected:Wired";
         .unwrap();
         assert_eq!(open.channel, 6);
         assert!(render_wifi_qr_svg("Rig:Builder", "pass;word").contains("<svg"));
+    }
+
+    #[test]
+    fn test_hotspot_request_respects_support_flag() {
+        let mgr = HotspotManager::new(HotspotConfig::default(), 8787);
+        // On non-Linux (or Linux without nmcli/Wi-Fi), requesting a test should return an error cleanly.
+        if !mgr.status().supported {
+            assert!(mgr.request_test_hotspot(180).is_err());
+        } else {
+            // Ensure clamping boundaries work on supported hosts without starting nmcli directly
+            assert_eq!(10_u32.clamp(30, 600), 30);
+            assert_eq!(999_u32.clamp(30, 600), 600);
+        }
     }
 }

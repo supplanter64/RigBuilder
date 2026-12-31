@@ -346,7 +346,7 @@ export interface HotspotStatusDto {
   supported: boolean;
   enabled: boolean;
   active: boolean;
-  state: "unsupported" | "disabled" | "wifi_connected" | "waiting" | "active" | "error" | string;
+  state: "unsupported" | "disabled" | "wifi_connected" | "waiting" | "testing" | "active" | "error" | string;
   interface?: string | null;
   connected_wifi?: string | null;
   ssid: string;
@@ -354,6 +354,7 @@ export interface HotspotStatusDto {
   ap_url?: string | null;
   wifi_qr_svg?: string;
   countdown_secs?: number;
+  test_remaining_secs?: number;
   last_error?: string | null;
 }
 

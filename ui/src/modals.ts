@@ -832,8 +832,17 @@ export function openHotspotModal(initialState: FullStateDto, onSaved?: () => voi
   };
 
   openModalShell("Standalone Wi-Fi Hotspot (Offline Fallback)", (body, close) => {
+    const fmtMinSec = (secs: number) => {
+      const m = Math.floor(secs / 60);
+      const s = secs % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    };
     const statusText = () => {
       if (!status.supported) return "Unsupported on this host (requires Linux NetworkManager + AP-capable Wi-Fi).";
+      if (status.state === "testing" || (status.active && (status.test_remaining_secs || 0) > 0)) {
+        const rem = status.test_remaining_secs ?? 180;
+        return `TEST ACTIVE · Broadcasting "${status.ssid}" (${status.ap_ip || "10.42.0.1"}) — auto-reverts to Wi-Fi in ${fmtMinSec(rem)}`;
+      }
       if (status.active) {
         return `ACTIVE · Broadcasting "${status.ssid}" on ${status.interface || "Wi-Fi"} (${status.ap_ip || "10.42.0.1"})`;
       }
@@ -909,11 +918,13 @@ export function openHotspotModal(initialState: FullStateDto, onSaved?: () => voi
           : ""
       }
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
-        <div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${
-            status.active
+            status.active || status.state === "testing"
               ? `<button type="button" class="btn danger" id="hsStopBtn">Stop Hotspot &amp; Retry Wi-Fi</button>`
-              : ""
+              : status.supported
+                ? `<button type="button" class="btn" id="hsTestBtn" title="Temporarily disconnect current Wi-Fi for 3 minutes to test the standalone hotspot at 10.42.0.1, then automatically reconnect to Wi-Fi">📡 Test Hotspot (3 min)</button>`
+                : ""
           }
         </div>
         <div style="display:flex;gap:8px">
@@ -939,6 +950,38 @@ export function openHotspotModal(initialState: FullStateDto, onSaved?: () => voi
       } catch (err) {
         showToast(`Failed to stop hotspot: ${err}`, false);
       }
+    });
+    body.querySelector("#hsTestBtn")?.addEventListener("click", () => {
+      const ssidNow = (body.querySelector("#hsSsid") as HTMLInputElement).value.trim() || hsCfg.ssid || "RigBuilder";
+      const passwordNow = passInput.value.trim();
+      const enabledNow = (body.querySelector("#hsEnabled") as HTMLInputElement).checked;
+      const delayNow = parseInt((body.querySelector("#hsDelay") as HTMLSelectElement).value, 10) || 20;
+      const chanNow = parseInt((body.querySelector("#hsChan") as HTMLSelectElement).value, 10) || 6;
+      if (passwordNow.length > 0 && passwordNow.length < 8) {
+        showToast("WPA2 password must be at least 8 characters (or blank for open)", false);
+        return;
+      }
+      openConfirmModal(
+        "Test Standalone Wi-Fi Hotspot (3 min)",
+        `Temporarily disconnect regular Wi-Fi on this unit for 3 minutes and broadcast "${ssidNow}" at http://10.42.0.1:${initialState.config.lan_port || 8787}? It will automatically stop and reconnect to your saved Wi-Fi after 3 minutes (or earlier if you click Stop Hotspot).`,
+        { confirmText: "Start 3-Min Test", danger: false },
+        async () => {
+          try {
+            await apiPost("/api/network/hotspot/config", {
+              enabled: enabledNow,
+              ssid: ssidNow,
+              password: passwordNow,
+              fallback_delay_secs: delayNow,
+              channel: chanNow,
+            });
+            await apiPost("/api/network/hotspot/test", { duration_secs: 180 });
+            onSaved?.();
+            close();
+          } catch (err) {
+            showToast(`Failed to start hotspot test: ${err}`, false);
+          }
+        },
+      );
     });
     body.querySelector("#hsSaveBtn")?.addEventListener("click", async () => {
       const enabled = (body.querySelector("#hsEnabled") as HTMLInputElement).checked;

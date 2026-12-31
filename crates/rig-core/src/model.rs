@@ -1094,6 +1094,8 @@ pub struct HotspotStatusDto {
     pub wifi_qr_svg: String,
     #[serde(default)]
     pub countdown_secs: u32,
+    #[serde(default)]
+    pub test_remaining_secs: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
 }

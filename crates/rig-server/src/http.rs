@@ -133,6 +133,7 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/system/host/poweroff", post(poweroff_host))
         .route("/api/network/hotspot", get(get_hotspot_status))
         .route("/api/network/hotspot/config", post(set_hotspot_config))
+        .route("/api/network/hotspot/test", post(test_hotspot))
         .route("/api/network/hotspot/stop", post(stop_hotspot))
         .route("/api/audio/tuner", post(set_tuner))
         .route("/api/audio/spectrum", post(set_spectrum))
@@ -915,6 +916,20 @@ async fn set_hotspot_config(
     Json(cfg): Json<rig_core::HotspotConfig>,
 ) -> ApiResult {
     let hotspot = eng.update_hotspot_config(cfg)?;
+    Ok(Json(json!({ "ok": true, "hotspot": hotspot })))
+}
+
+#[derive(Deserialize, Default)]
+struct TestHotspotReq {
+    #[serde(default)]
+    duration_secs: Option<u32>,
+}
+
+async fn test_hotspot(
+    State(eng): State<Arc<RigEngine>>,
+    Json(req): Json<TestHotspotReq>,
+) -> ApiResult {
+    let hotspot = eng.test_hotspot(req.duration_secs)?;
     Ok(Json(json!({ "ok": true, "hotspot": hotspot })))
 }
 

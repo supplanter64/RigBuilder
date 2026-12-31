@@ -1740,7 +1740,23 @@ function render() {
 
         ${
           s.hotspot?.active || (s.hotspot?.supported && s.hotspot?.state === "waiting")
-            ? `<button type="button" class="btn ${s.hotspot.active ? "active-pill" : "warn-pill"}" id="topbarHotspotBtn" style="padding:5px 9px;font-size:12px" title="${escapeHtml(s.hotspot.active ? `Standalone Wi-Fi Hotspot active: "${s.hotspot.ssid}" (${s.hotspot.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — click to manage` : `No Wi-Fi connected — starting Standalone Wi-Fi Hotspot "${s.hotspot.ssid}" in ${s.hotspot.countdown_secs ?? 0}s`)}">${s.hotspot.active ? `📡 AP · ${escapeHtml(s.hotspot.ssid)}` : `📡 AP in ${s.hotspot.countdown_secs ?? 0}s`}</button>`
+            ? (() => {
+                const hs = s.hotspot!;
+                const isTest = hs.state === "testing";
+                const rem = hs.test_remaining_secs ?? 0;
+                const remTxt = `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+                const title = isTest
+                  ? `Testing Standalone Wi-Fi Hotspot "${hs.ssid}" (${hs.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — auto-reverts to Wi-Fi in ${remTxt}. Click to stop or manage.`
+                  : hs.active
+                    ? `Standalone Wi-Fi Hotspot active: "${hs.ssid}" (${hs.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — click to manage`
+                    : `No Wi-Fi connected — starting Standalone Wi-Fi Hotspot "${hs.ssid}" in ${hs.countdown_secs ?? 0}s`;
+                const label = isTest
+                  ? `📡 AP Test · ${remTxt}`
+                  : hs.active
+                    ? `📡 AP · ${escapeHtml(hs.ssid)}`
+                    : `📡 AP in ${hs.countdown_secs ?? 0}s`;
+                return `<button type="button" class="btn ${isTest ? "warn-pill" : hs.active ? "active-pill" : "warn-pill"}" id="topbarHotspotBtn" style="padding:5px 9px;font-size:12px" title="${escapeHtml(title)}">${label}</button>`;
+              })()
             : ""
         }
 
@@ -1804,17 +1820,22 @@ function render() {
                 s.hotspot?.supported
                   ? (() => {
                       const hs = s.hotspot!;
-                      const badge = hs.active
-                        ? `Active · ${hs.ssid} (${hs.ap_ip || "10.42.0.1"})`
-                        : hs.state === "waiting"
-                          ? `Starting in ${hs.countdown_secs ?? 0}s…`
-                          : hs.enabled
-                            ? `Standby (${hs.connected_wifi || "Wi-Fi"})`
-                            : "Off";
+                      const rem = hs.test_remaining_secs ?? 0;
+                      const remTxt = `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+                      const badge =
+                        hs.state === "testing"
+                          ? `Test · ${hs.ssid} (${remTxt})`
+                          : hs.active
+                            ? `Active · ${hs.ssid} (${hs.ap_ip || "10.42.0.1"})`
+                            : hs.state === "waiting"
+                              ? `Starting in ${hs.countdown_secs ?? 0}s…`
+                              : hs.enabled
+                                ? `Standby (${hs.connected_wifi || "Wi-Fi"})`
+                                : "Off";
                       return `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap">
                         <span style="color:var(--muted)">Standalone Wi-Fi</span>
                         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                          <span style="font-size:11.5px;font-weight:700;color:${hs.active ? "var(--accent)" : hs.state === "waiting" ? "#fbbf24" : "var(--muted)"}">${escapeHtml(badge)}</span>
+                          <span style="font-size:11.5px;font-weight:700;color:${hs.state === "testing" ? "#fbbf24" : hs.active ? "var(--accent)" : hs.state === "waiting" ? "#fbbf24" : "var(--muted)"}">${escapeHtml(badge)}</span>
                           <button type="button" class="btn ${hs.active ? "primary" : ""}" id="lanHotspotBtn" style="font-size:12px;padding:4px 9px" title="Configure automatic standalone Wi-Fi AP fallback when no Wi-Fi is connected">Hotspot…</button>
                         </div>
                       </div>`;
@@ -1842,7 +1863,23 @@ function render() {
         <button type="button" class="btn" id="uiModeQuickBtn" title="${uiMode === "simple" ? "Click to switch to Advanced UI" : "Click to switch to Basic UI"}">${uiMode === "simple" ? "Basic" : "Advanced"}</button>
         ${
           s.hotspot?.active || (s.hotspot?.supported && s.hotspot?.state === "waiting")
-            ? `<button type="button" class="btn ${s.hotspot.active ? "active-pill" : "warn-pill"}" id="topbarHotspotBtn" style="padding:5px 9px;font-size:12px" title="${escapeHtml(s.hotspot.active ? `Standalone Wi-Fi Hotspot active: "${s.hotspot.ssid}" (${s.hotspot.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — click to manage` : `No Wi-Fi connected — starting Standalone Wi-Fi Hotspot "${s.hotspot.ssid}" in ${s.hotspot.countdown_secs ?? 0}s`)}">${s.hotspot.active ? `📡 AP · ${escapeHtml(s.hotspot.ssid)}` : `📡 AP in ${s.hotspot.countdown_secs ?? 0}s`}</button>`
+            ? (() => {
+                const hs = s.hotspot!;
+                const isTest = hs.state === "testing";
+                const rem = hs.test_remaining_secs ?? 0;
+                const remTxt = `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+                const title = isTest
+                  ? `Testing Standalone Wi-Fi Hotspot "${hs.ssid}" (${hs.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — auto-reverts to Wi-Fi in ${remTxt}. Click to stop or manage.`
+                  : hs.active
+                    ? `Standalone Wi-Fi Hotspot active: "${hs.ssid}" (${hs.ap_ip || "10.42.0.1"}:${s.config.lan_port || 8787}) — click to manage`
+                    : `No Wi-Fi connected — starting Standalone Wi-Fi Hotspot "${hs.ssid}" in ${hs.countdown_secs ?? 0}s`;
+                const label = isTest
+                  ? `📡 AP Test · ${remTxt}`
+                  : hs.active
+                    ? `📡 AP · ${escapeHtml(hs.ssid)}`
+                    : `📡 AP in ${hs.countdown_secs ?? 0}s`;
+                return `<button type="button" class="btn ${isTest ? "warn-pill" : hs.active ? "active-pill" : "warn-pill"}" id="topbarHotspotBtn" style="padding:5px 9px;font-size:12px" title="${escapeHtml(title)}">${label}</button>`;
+              })()
             : ""
         }
         <div class="pop-wrap">
@@ -1868,7 +1905,7 @@ function render() {
               <button type="button" class="btn menu-item" id="menuSyncBtn"><span>⇄ Sync &amp; Backup…</span><span class="app-menu-sub">LAN / Bundle</span></button>
               ${
                 s.hotspot?.supported
-                  ? `<button type="button" class="btn menu-item ${s.hotspot.active ? "active-pill" : ""}" id="menuHotspotBtn"><span>Standalone Wi-Fi…</span><span class="app-menu-sub">${escapeHtml(s.hotspot.active ? "Active" : s.hotspot.enabled ? "Standby" : "Off")}</span></button>`
+                  ? `<button type="button" class="btn menu-item ${s.hotspot.state === "testing" ? "warn-pill" : s.hotspot.active ? "active-pill" : ""}" id="menuHotspotBtn"><span>Standalone Wi-Fi…</span><span class="app-menu-sub">${escapeHtml(s.hotspot.state === "testing" ? "Testing" : s.hotspot.active ? "Active" : s.hotspot.enabled ? "Standby" : "Off")}</span></button>`
                   : ""
               }
             </div>
@@ -1915,17 +1952,22 @@ function render() {
                 s.hotspot?.supported
                   ? (() => {
                       const hs = s.hotspot!;
-                      const badge = hs.active
-                        ? `Active · ${hs.ssid} (${hs.ap_ip || "10.42.0.1"})`
-                        : hs.state === "waiting"
-                          ? `Starting in ${hs.countdown_secs ?? 0}s…`
-                          : hs.enabled
-                            ? `Standby (${hs.connected_wifi || "Wi-Fi"})`
-                            : "Off";
+                      const rem = hs.test_remaining_secs ?? 0;
+                      const remTxt = `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+                      const badge =
+                        hs.state === "testing"
+                          ? `Test · ${hs.ssid} (${remTxt})`
+                          : hs.active
+                            ? `Active · ${hs.ssid} (${hs.ap_ip || "10.42.0.1"})`
+                            : hs.state === "waiting"
+                              ? `Starting in ${hs.countdown_secs ?? 0}s…`
+                              : hs.enabled
+                                ? `Standby (${hs.connected_wifi || "Wi-Fi"})`
+                                : "Off";
                       return `<div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap">
                         <span style="color:var(--muted)">Standalone Wi-Fi</span>
                         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                          <span style="font-size:11.5px;font-weight:700;color:${hs.active ? "var(--accent)" : hs.state === "waiting" ? "#fbbf24" : "var(--muted)"}">${escapeHtml(badge)}</span>
+                          <span style="font-size:11.5px;font-weight:700;color:${hs.state === "testing" ? "#fbbf24" : hs.active ? "var(--accent)" : hs.state === "waiting" ? "#fbbf24" : "var(--muted)"}">${escapeHtml(badge)}</span>
                           <button type="button" class="btn ${hs.active ? "primary" : ""}" id="lanHotspotBtn" style="font-size:12px;padding:4px 9px" title="Configure automatic standalone Wi-Fi AP fallback when no Wi-Fi is connected">Hotspot…</button>
                         </div>
                       </div>`;

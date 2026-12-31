@@ -208,6 +208,7 @@ On Linux hosts with NetworkManager (`nmcli`) and AP-capable Wi-Fi hardware, open
 
 - **Strict fallback guard**: Stays completely off while connected to your normal Wi-Fi (uses `connection.autoconnect no` so home/studio Wi-Fi always connects first on boot). Only activates after the configured wait delay (`10–60s`, default `20s`) with no Wi-Fi connected.
 - **Stage access**: Broadcasts your chosen SSID & WPA2 password (default `RigBuilder` / `rigbuilder`) on `10.42.0.1`, updates LAN/Perform QR codes to `http://10.42.0.1:8787`, displays a **`📡 AP`** badge on the top bar, and provides a scannable `WIFI:` Join QR for iPads/phones.
+- **Test Hotspot (3 min)**: Click **📡 Test Hotspot (3 min)** inside the dialog to test your AP at home without unplugging your router — RigBuilder broadcasts the hotspot immediately and automatically reverts to your regular Wi-Fi after 3 minutes (or sooner if you click **Stop Hotspot & Retry Wi-Fi**).
 - **Return to Wi-Fi**: Click **Stop Hotspot & Retry Wi-Fi** (or disable the toggle) to tear down the AP cleanly and reconnect to saved Wi-Fi networks.
 
 ## Workspace Structure
