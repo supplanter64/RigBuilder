@@ -25,8 +25,8 @@ impl CustomWavClip {
             return Err(anyhow!("WAV file has 0 channels"));
         }
         let channels = spec.channels as usize;
-        // Cap at 5 minutes @ 96 kHz to guard against malformed headers
-        let max_frames: usize = 96_000 * 300;
+        // Cap at 10 minutes @ 96 kHz (matching the built-in 10-minute stereo looper)
+        let max_frames: usize = 96_000 * 600;
 
         let raw: Vec<f32> = match spec.sample_format {
             hound::SampleFormat::Float => reader

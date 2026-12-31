@@ -918,6 +918,52 @@ impl RigEngine {
         }))
     }
 
+    /// Load a `.wav` file from RigBuilder's DI Library into the built-in Looper in `slot`.
+    pub fn load_di_into_looper(&self, slot: usize, path: &str) -> Result<serde_json::Value> {
+        let p = std::path::PathBuf::from(path.trim());
+        if !p.is_file() {
+            return Err(anyhow!("DI WAV file not found: {}", p.display()));
+        }
+        let clip = CustomWavClip::load_from_wav(&p)?;
+        let proc_arc = self
+            .slot_processors
+            .lock()
+            .get(slot)
+            .and_then(|p| p.clone())
+            .ok_or_else(|| anyhow!("Slot {} is empty", slot + 1))?;
+        let dur = {
+            let mut g = proc_arc.lock();
+            g.load_looper_wav(clip.sample_rate, &clip.left, &clip.right)?
+        };
+        let looper = self
+            .slot_meta
+            .lock()
+            .get(slot)
+            .and_then(|m| m.as_ref())
+            .and_then(|m| m.runtime.as_ref())
+            .and_then(|r| r.looper_handle.as_ref())
+            .map(|h| h.snapshot(slot));
+        self.emit_toast(
+            format!("Loaded \"{}\" ({:.1}s) into Looper — press Play or Dub", clip.name, dur),
+            true,
+        );
+        Ok(serde_json::json!({
+            "name": clip.name,
+            "path": clip.path,
+            "duration_secs": dur,
+            "looper": looper,
+        }))
+    }
+
+    /// Open the native Windows ASIO Control Panel for the active or requested ASIO driver.
+    pub fn open_asio_control_panel(&self, driver: Option<String>) -> Result<()> {
+        let fallback = driver.or_else(|| {
+            let cfg = self.config.lock();
+            cfg.output_device.clone().or_else(|| cfg.input_device.clone())
+        });
+        AudioEngine::open_asio_control_panel(fallback.as_deref())
+    }
+
     pub fn full_state(&self) -> FullStateDto {
         let rig = self.active_rig.lock().clone();
         let plugin_overrides = self.config.lock().plugin_param_overrides.clone();

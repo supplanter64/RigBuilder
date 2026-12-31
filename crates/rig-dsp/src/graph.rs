@@ -78,6 +78,10 @@ pub trait AudioProcessor: Send {
     fn export_looper_wav(&self) -> Option<(u32, Vec<f32>, Vec<f32>)> {
         None
     }
+    /// Load stereo WAV samples into a built-in Looper buffer off the RT thread (returns duration in secs).
+    fn load_looper_wav(&mut self, _sample_rate: u32, _left: &[f32], _right: &[f32]) -> Result<f32> {
+        Err(anyhow::anyhow!("Slot processor does not support loading loop audio"))
+    }
     /// Optional lock-free atomic gain-reduction handle (`f32::to_bits()` in dB >= 0.0) for compressors.
     fn gr_handle(&self) -> Option<Arc<AtomicU32>> {
         None

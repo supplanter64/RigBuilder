@@ -906,6 +906,7 @@ export function openAudioSettingsModal(initialState: FullStateDto) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn" id="audRefresh">↻ Refresh Devices</button>
+            <button type="button" class="btn" id="audAsioPanel" style="display:none" title="Open the native Windows ASIO driver Control Panel to change hardware buffer size or clock settings">⚙ ASIO Control Panel</button>
             <button type="button" class="btn" id="audRestart" title="Tear down and re-open audio streams">↻ Restart Audio</button>
             <button type="button" class="btn danger" id="audStop">Stop Audio</button>
             <button type="button" class="btn danger" id="audRestartApp" title="Restart the RigBuilder server/app process">⟳ Restart App</button>
@@ -925,6 +926,17 @@ export function openAudioSettingsModal(initialState: FullStateDto) {
 
       body.querySelector("[data-cancel]")?.addEventListener("click", close);
       body.querySelector("#audRefresh")?.addEventListener("click", () => loadDevices(true));
+      body.querySelector("#audAsioPanel")?.addEventListener("click", async () => {
+        const outVal = (body.querySelector("#audOut") as HTMLSelectElement).value;
+        const inVal = (body.querySelector("#audIn") as HTMLSelectElement).value;
+        const driver = outVal.startsWith("ASIO: ") ? outVal : inVal.startsWith("ASIO: ") ? inVal : null;
+        try {
+          await apiPost("/api/audio/asio-control-panel", { driver });
+          showToast("Opening ASIO Control Panel…", true);
+        } catch (err) {
+          showToast(`ASIO Control Panel: ${err}`, false);
+        }
+      });
       body.querySelector("#audRestart")?.addEventListener("click", async () => {
         showToast("Restarting audio engine…", true);
         await restartAudioEngine();
@@ -964,6 +976,12 @@ export function openAudioSettingsModal(initialState: FullStateDto) {
       const updateLatencyLabels = () => {
         const srVal = parseInt((body.querySelector("#audSr") as HTMLSelectElement).value, 10) || 48000;
         const outVal = (body.querySelector("#audOut") as HTMLSelectElement).value;
+        const inVal = (body.querySelector("#audIn") as HTMLSelectElement).value;
+        const asioBtn = body.querySelector("#audAsioPanel") as HTMLButtonElement | null;
+        if (asioBtn) {
+          const isAsio = outVal.startsWith("ASIO: ") || inVal.startsWith("ASIO: ");
+          asioBtn.style.display = isAsio ? "" : "none";
+        }
         const perSel = body.querySelector("#audPeriods") as HTMLSelectElement | null;
         const perWrap = body.querySelector("#audPeriodsWrap") as HTMLElement | null;
         const direct = isDirectAlsaName(outVal);
@@ -5007,6 +5025,93 @@ export function openSetlistManagerModal(initialState: FullStateDto) {
 /**
  * Custom Dry DI .wav Loop Picker / Uploader for Test Guitar auditioning.
  */
+export function openLooperLoadDiModal(
+  slot: number,
+  onLoaded?: (looper?: {
+    slot: number;
+    state: string;
+    position_secs: number;
+    duration_secs: number;
+    max_secs: number;
+    overdubs: number;
+    can_undo?: boolean;
+    can_redo?: boolean;
+    count_in_beat?: number;
+    count_in_total?: number;
+  }) => void,
+) {
+  openModalShell(`Load Loop from DI Library — Slot ${slot + 1}`, (body, close) => {
+    body.innerHTML = `
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="search" class="input-field" id="lpDiQuery" placeholder="Filter DI .wav files…" style="flex:1" />
+        <button type="button" class="btn" id="lpDiRefresh">↻ Refresh</button>
+      </div>
+      <div class="label-xs" id="lpDiStatus">Loading DI library…</div>
+      <div id="lpDiList" style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:6px">
+        <button type="button" class="btn" data-cancel>Close</button>
+      </div>
+    `;
+    body.querySelector("[data-cancel]")?.addEventListener("click", close);
+
+    const qInput = body.querySelector("#lpDiQuery") as HTMLInputElement;
+    const statusEl = body.querySelector("#lpDiStatus") as HTMLElement;
+    const listEl = body.querySelector("#lpDiList") as HTMLElement;
+    let files: { name: string; folder: string; path: string }[] = [];
+
+    const renderList = () => {
+      const q = qInput.value.trim().toLowerCase();
+      const filtered = q
+        ? files.filter((f) => f.name.toLowerCase().includes(q) || f.folder.toLowerCase().includes(q))
+        : files;
+      statusEl.textContent =
+        files.length === 0
+          ? "No .wav files found in your DI Library yet — record a DI loop or Save a Loop first."
+          : `Showing ${filtered.length} of ${files.length} DI .wav files (click any loop to load into Slot ${slot + 1})`;
+      listEl.innerHTML = filtered
+        .map(
+          (f) => `<button type="button" class="btn" data-lp-di-path="${escapeHtml(f.path)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:8px 10px">
+            <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(f.name)}</span>
+            <span class="label-xs" style="flex-shrink:0">${escapeHtml(f.folder)}</span>
+          </button>`,
+        )
+        .join("");
+      listEl.querySelectorAll<HTMLButtonElement>("[data-lp-di-path]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const path = btn.dataset.lpDiPath!;
+          btn.disabled = true;
+          try {
+            const res = await apiPost<{ ok: boolean; loaded?: { looper?: any } }>("/api/chain/slot/looper/load-di", {
+              slot,
+              path,
+            });
+            if (res?.loaded?.looper) onLoaded?.(res.loaded.looper);
+            close();
+          } catch (err) {
+            btn.disabled = false;
+            showToast(`Failed to load loop: ${err}`, false);
+          }
+        });
+      });
+    };
+
+    const loadFiles = async () => {
+      statusEl.textContent = "Scanning DI library…";
+      try {
+        const res = await getDiFiles();
+        files = res.files || [];
+        renderList();
+      } catch (err) {
+        statusEl.textContent = `Failed to list DI files: ${err}`;
+      }
+    };
+
+    qInput.addEventListener("input", renderList);
+    body.querySelector("#lpDiRefresh")?.addEventListener("click", loadFiles);
+    loadFiles();
+  }, false);
+}
+
 export function openDiWavModal(state: FullStateDto) {
   openModalShell(
     "Recorded & Local Dry DI Loops (.wav)",

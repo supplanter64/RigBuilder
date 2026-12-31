@@ -622,6 +622,8 @@ struct AsioCallbackCtx {
 
 static ACTIVE_ASIO_CTX: AtomicPtr<AsioCallbackCtx> = AtomicPtr::new(std::ptr::null_mut());
 static ASIO_LIFECYCLE_LOCK: Mutex<()> = Mutex::new(());
+static ASIO_OPEN_CP_REQ: AtomicBool = AtomicBool::new(false);
+static ACTIVE_ASIO_DRIVER: Mutex<Option<String>> = Mutex::new(None);
 
 extern "C" fn asio_buffer_switch(double_buffer_index: i32, _direct_process: i32) {
     let ptr = ACTIVE_ASIO_CTX.load(Ordering::Acquire);
@@ -1116,9 +1118,15 @@ pub fn start_asio_duplex(
             );
 
             let _ = init_tx.send(Ok(handle.clone()));
+            *ACTIVE_ASIO_DRIVER.lock() = Some(entry.name.clone());
+            ASIO_OPEN_CP_REQ.store(false, Ordering::Release);
 
             // Pump STA Win32 messages cleanly while streaming (required by some ASIO drivers).
             while !stop_thread.load(Ordering::Acquire) && !handle.is_faulted() {
+                if ASIO_OPEN_CP_REQ.swap(false, Ordering::AcqRel) {
+                    let cp_rc = unsafe { ((*vtbl).control_panel)(iasio) };
+                    info!("ASIO '{}' controlPanel() returned rc={}", entry.name, cp_rc);
+                }
                 let mut msg = WinMsg::default();
                 while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
                     unsafe {
@@ -1128,6 +1136,7 @@ pub fn start_asio_duplex(
                 }
                 std::thread::sleep(std::time::Duration::from_millis(15));
             }
+            *ACTIVE_ASIO_DRIVER.lock() = None;
 
             // Clean, race-free shutdown: stop driver, detach callback pointer, wait for any in-flight callback, dispose & release.
             unsafe {
@@ -1166,6 +1175,119 @@ pub fn start_asio_duplex(
     };
 
     Ok((handle, stop_flag, jh))
+}
+
+/// Open the native Windows ASIO Control Panel (`IASIO::controlPanel()`) for the currently
+/// running ASIO driver (dispatched onto its active COM STA thread) or, if no ASIO stream is
+/// running, temporarily instantiate the requested ASIO driver to open its panel.
+pub fn open_asio_control_panel(driver_name: Option<&str>) -> Result<()> {
+    let clean_req = driver_name
+        .and_then(|s| extract_asio_driver_name(s).or_else(|| {
+            let t = s.trim();
+            if t.is_empty() { None } else { Some(t) }
+        }));
+
+    if !ACTIVE_ASIO_CTX.load(Ordering::Acquire).is_null() {
+        let active_name = ACTIVE_ASIO_DRIVER.lock().clone();
+        if clean_req.is_none()
+            || active_name
+                .as_deref()
+                .zip(clean_req)
+                .map(|(a, b)| a.eq_ignore_ascii_case(b))
+                .unwrap_or(false)
+        {
+            ASIO_OPEN_CP_REQ.store(true, Ordering::Release);
+            return Ok(());
+        }
+    }
+
+    let target = clean_req
+        .map(String::from)
+        .or_else(|| discover_asio_drivers().into_iter().next().map(|d| d.name))
+        .ok_or_else(|| anyhow!("No 64-bit Windows ASIO driver found"))?;
+
+    let entry = discover_asio_drivers()
+        .into_iter()
+        .find(|d| d.name.eq_ignore_ascii_case(&target))
+        .ok_or_else(|| anyhow!("ASIO driver '{}' not found in Windows Registry", target))?;
+
+    let (tx, rx) = std::sync::mpsc::channel::<Result<()>>();
+    std::thread::Builder::new()
+        .name("rigbuilder-asio-panel".into())
+        .spawn(move || {
+            let _guard = ASIO_LIFECYCLE_LOCK.lock();
+            let co_hr = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED) };
+            let co_need_uninit = co_hr >= 0;
+
+            let mut clsid = Guid::default();
+            let wclsid = to_wide_z(&entry.clsid_str);
+            if unsafe { CLSIDFromString(wclsid.as_ptr(), &mut clsid) } < 0 {
+                let _ = tx.send(Err(anyhow!("Invalid ASIO CLSID for '{}'", entry.name)));
+                if co_need_uninit {
+                    unsafe { CoUninitialize() };
+                }
+                return;
+            }
+
+            let mut raw_ptr: *mut c_void = std::ptr::null_mut();
+            let hr = unsafe {
+                CoCreateInstance(
+                    &clsid,
+                    std::ptr::null_mut(),
+                    CLSCTX_INPROC_SERVER,
+                    &clsid,
+                    &mut raw_ptr,
+                )
+            };
+            if hr < 0 || raw_ptr.is_null() {
+                let _ = tx.send(Err(anyhow!(
+                    "Failed to open ASIO driver '{}' (HRESULT=0x{:08X})",
+                    entry.name,
+                    hr as u32
+                )));
+                if co_need_uninit {
+                    unsafe { CoUninitialize() };
+                }
+                return;
+            }
+
+            let iasio = raw_ptr as *mut IAsio;
+            let vtbl = unsafe { (*iasio).vtbl };
+            let hwnd = unsafe { GetDesktopWindow() };
+            if unsafe { ((*vtbl).init)(iasio, hwnd) } == 0 {
+                unsafe { ((*vtbl).release)(iasio) };
+                if co_need_uninit {
+                    unsafe { CoUninitialize() };
+                }
+                let _ = tx.send(Err(anyhow!(
+                    "ASIO driver '{}' init failed (device busy or disconnected)",
+                    entry.name
+                )));
+                return;
+            }
+
+            let _ = tx.send(Ok(()));
+            let cp_rc = unsafe { ((*vtbl).control_panel)(iasio) };
+            info!("Standalone ASIO '{}' controlPanel() returned rc={}", entry.name, cp_rc);
+            // Pump briefly in case the driver spawned a modeless dialog on this thread.
+            for _ in 0..20 {
+                let mut msg = WinMsg::default();
+                while unsafe { PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
+                    unsafe {
+                        TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+            unsafe { ((*vtbl).release)(iasio) };
+            if co_need_uninit {
+                unsafe { CoUninitialize() };
+            }
+        })?;
+
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap_or_else(|_| Err(anyhow!("Timed out opening ASIO Control Panel")))
 }
 
 #[cfg(test)]

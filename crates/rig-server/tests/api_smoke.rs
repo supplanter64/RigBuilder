@@ -1925,6 +1925,19 @@ fn test_builtin_looper_slot_actions_telemetry_and_midi() {
     // Save-to-DI on an empty looper returns a clean error (no recorded audio yet)
     assert!(engine.save_looper_to_di(0, Some("Empty Test".into())).is_err());
 
+    // Write a tiny WAV in DI dir, load it into the Looper, then export it back to DI cleanly
+    let test_wav = tmp.join("di").join("SeedLoop.wav");
+    rig_audio::save_exact_wav(&test_wav, 48_000, &vec![0.25_f32; 2400], &vec![-0.25_f32; 2400])
+        .unwrap();
+    let loaded = engine
+        .load_di_into_looper(0, test_wav.to_str().unwrap())
+        .expect("load DI WAV into looper");
+    assert!((loaded["duration_secs"].as_f64().unwrap() - 0.05).abs() < 0.005);
+    let saved = engine
+        .save_looper_to_di(0, Some("Exported Roundtrip".into()))
+        .expect("save loaded loop back to DI");
+    assert!(std::path::Path::new(saved["path"].as_str().unwrap()).is_file());
+
     // Load OTA Compressor into slot 1 and verify telemetry exposes GR cleanly
     engine.load_plugin_into_slot(1, "builtin:ota_comp", None).unwrap();
     let st2 = engine.full_state();

@@ -107,6 +107,7 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/chain/slot/file", post(set_slot_file))
         .route("/api/chain/slot/looper", post(slot_looper_action))
         .route("/api/chain/slot/looper/save-di", post(slot_looper_save_di))
+        .route("/api/chain/slot/looper/load-di", post(slot_looper_load_di))
         .route("/api/chain/slot/gui", post(open_slot_gui))
         .route("/api/io/input", post(set_input))
         .route("/api/io/mix", post(set_mix))
@@ -123,6 +124,7 @@ pub fn build_router(engine: Arc<RigEngine>, ui_dist_dir: Option<PathBuf>) -> Rou
         .route("/api/history/compare", post(toggle_compare))
         .route("/api/audio/devices", get(get_audio_devices))
         .route("/api/audio/config", post(set_audio_config))
+        .route("/api/audio/asio-control-panel", post(open_asio_control_panel))
         .route("/api/audio/restart", post(restart_audio))
         .route("/api/audio/stop", post(stop_audio))
         .route("/api/system/restart", post(restart_system))
@@ -870,6 +872,35 @@ async fn slot_looper_save_di(
     let file = tokio::task::spawn_blocking(move || eng.save_looper_to_di(req.slot, req.name))
         .await??;
     Ok(Json(json!({ "ok": true, "file": file })))
+}
+
+#[derive(Deserialize)]
+struct LooperLoadDiReq {
+    slot: usize,
+    path: String,
+}
+
+async fn slot_looper_load_di(
+    State(eng): State<Arc<RigEngine>>,
+    Json(req): Json<LooperLoadDiReq>,
+) -> ApiResult {
+    let loaded = tokio::task::spawn_blocking(move || eng.load_di_into_looper(req.slot, &req.path))
+        .await??;
+    Ok(Json(json!({ "ok": true, "loaded": loaded })))
+}
+
+#[derive(Deserialize, Default)]
+struct AsioPanelReq {
+    #[serde(default)]
+    driver: Option<String>,
+}
+
+async fn open_asio_control_panel(
+    State(eng): State<Arc<RigEngine>>,
+    Json(req): Json<AsioPanelReq>,
+) -> ApiResult {
+    tokio::task::spawn_blocking(move || eng.open_asio_control_panel(req.driver)).await??;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]

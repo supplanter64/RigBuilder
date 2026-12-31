@@ -34,6 +34,19 @@ if (!(Test-Path "$vst3Dst\CMakeLists.txt")) {
 Set-Location $dst
 $env:CARGO_TERM_COLOR = "never"
 
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    $cargoBin = Get-ChildItem -Path "C:\Users" -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName ".cargo\bin" } |
+        Where-Object { Test-Path (Join-Path $_ "cargo.exe") } |
+        Select-Object -First 1
+    if ($cargoBin) {
+        $userRoot = Split-Path (Split-Path $cargoBin -Parent) -Parent
+        $env:CARGO_HOME = Join-Path $userRoot ".cargo"
+        $env:RUSTUP_HOME = Join-Path $userRoot ".rustup"
+        $env:PATH = "$cargoBin;C:\Program Files\CMake\bin;$env:PATH"
+    }
+}
+
 # Ensure MSVC x64/arm64 environment if cross-compiling
 $archLabel = if ($Target -like "aarch64*") { "arm64" } else { "x86_64" }
 

@@ -2,7 +2,7 @@ import { apiPost, connectWs, getIrFiles, getState, powerOffHostDevice, rebootHos
 import { isSlotInsideSplit, renderSignalChain, type ChainSelection } from "./chain";
 import { blockAccentColor, blockGlyphSvg, CATEGORY_LABEL } from "./icons";
 import { createChoiceControl, createKnobControl, createToggleControl, escapeHtml, isAnyControlDragging, isRichDisplayString, onAllDragsEnded, parseLinear, parsePan, parsePercent, type KnobElement } from "./knobs";
-import { getActiveUiMode, getActiveUiVisibility, isGlobalEqOpen, openAssignModal, openAudioSettingsModal, openBlockPresetsModal, openCaptureBrowserModal, openConfirmModal, openDiWavModal, openGlobalEqModal, openKnobMapModal, openPluginPicker, openPromptModal, openRenameRigModal, openRenameSlotModal, openSetlistManagerModal, openSlotEqModal, openSyncModal, openUiLayoutModal, openUnsavedChangesModal, updateGlobalEqSpectrum } from "./modals";
+import { getActiveUiMode, getActiveUiVisibility, isGlobalEqOpen, openAssignModal, openAudioSettingsModal, openBlockPresetsModal, openCaptureBrowserModal, openConfirmModal, openDiWavModal, openGlobalEqModal, openKnobMapModal, openLooperLoadDiModal, openPluginPicker, openPromptModal, openRenameRigModal, openRenameSlotModal, openSetlistManagerModal, openSlotEqModal, openSyncModal, openUiLayoutModal, openUnsavedChangesModal, updateGlobalEqSpectrum } from "./modals";
 import { TunerOverlay } from "./tuner";
 import { slotDisplayCategory, slotDisplayName, type FullStateDto, type IrPreviewInfo, type LooperTelemetry, type SlotBlock, type TelemetryFrame, type UiMode, type UiVisibilityConfig } from "./types";
 
@@ -2841,6 +2841,7 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
                     </div>
                   </div>
                   <span class="looper-meta" id="looperDubBadge">${lp.overdubs > 0 ? `Overdubs: ${lp.overdubs}` : "Ready · Max 10:00"}</span>
+                  <button type="button" class="btn looper-save-di-btn" id="looperLoadDiBtn" title="Load a saved .wav loop from your DI Library into the Looper for playback or live overdubbing">⬆ Load DI…</button>
                   <button type="button" class="btn looper-save-di-btn" id="looperSaveDiBtn" ${lp.duration_secs <= 0.001 ? "disabled" : ""} title="Export the recorded/dubbed loop as a .wav file in your DI Library">⬇ Save to DI…</button>
                 </div>
               </div>
@@ -3307,6 +3308,11 @@ function renderBlockEditor(el: HTMLElement, s: FullStateDto) {
           b.classList.toggle("active", b === btn),
         );
         apiPost("/api/chain/slot/param", { slot, param_index: 1, value: norm }).catch(() => {});
+      });
+    });
+    el.querySelector("#looperLoadDiBtn")?.addEventListener("click", () => {
+      openLooperLoadDiModal(slot, (lp) => {
+        if (lp) applyLooperSnapshotToDeck(lp);
       });
     });
     el.querySelector("#looperSaveDiBtn")?.addEventListener("click", () => {

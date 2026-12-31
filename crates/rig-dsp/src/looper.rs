@@ -991,6 +991,83 @@ impl AudioProcessor for LooperBlock {
         Some((self.sr.round() as u32, left, right))
     }
 
+    fn load_looper_wav(
+        &mut self,
+        sample_rate: u32,
+        left: &[f32],
+        right: &[f32],
+    ) -> anyhow::Result<f32> {
+        let src_len = left.len().min(right.len());
+        if src_len == 0 {
+            return Err(anyhow::anyhow!("WAV file contains no audio samples"));
+        }
+        let src_sr = sample_rate.max(8000) as f64;
+        let dst_sr = self.sr.max(8000.0) as f64;
+
+        // Materialize active dubs into `buf` and swap into `dub` so Undo restores the prior loop!
+        if self.loop_len > 0 {
+            if self.committed_gen > 0 {
+                let cg = self.committed_gen;
+                self.flush_dub_gen_into_base(cg);
+                self.committed_gen = 0;
+            }
+            if self.dub_visible && self.active_dub_gen > 0 {
+                let ag = self.active_dub_gen;
+                self.flush_dub_gen_into_base(ag);
+            }
+        }
+        let prev_len = self.loop_len;
+        let prev_overdubs = self.overdubs;
+        std::mem::swap(&mut self.buf_l, &mut self.dub_l);
+        std::mem::swap(&mut self.buf_r, &mut self.dub_r);
+        self.committed_gen = 0;
+        self.active_dub_gen = 0;
+        self.dub_visible = false;
+        self.undo_mode = UndoMode::Recording {
+            prev_len,
+            prev_overdubs,
+            undone: false,
+        };
+
+        let out_len = if (src_sr - dst_sr).abs() < 1.0 {
+            let n = src_len.min(self.max_frames);
+            for i in 0..n {
+                self.buf_l[i] = if left[i].is_finite() { left[i] } else { 0.0 };
+                self.buf_r[i] = if right[i].is_finite() { right[i] } else { 0.0 };
+            }
+            n
+        } else {
+            let ratio = src_sr / dst_sr;
+            let est = ((src_len as f64) / ratio).round() as usize;
+            let n = est.clamp(1, self.max_frames);
+            let last_idx = src_len - 1;
+            for i in 0..n {
+                let pos = (i as f64) * ratio;
+                let idx0 = (pos.floor() as usize).min(last_idx);
+                let idx1 = (idx0 + 1).min(last_idx);
+                let frac = (pos - (idx0 as f64)) as f32;
+                let l = left[idx0] * (1.0 - frac) + left[idx1] * frac;
+                let r = right[idx0] * (1.0 - frac) + right[idx1] * frac;
+                self.buf_l[i] = if l.is_finite() { l } else { 0.0 };
+                self.buf_r[i] = if r.is_finite() { r } else { 0.0 };
+            }
+            n
+        };
+
+        self.loop_len = out_len;
+        self.pos = 0;
+        self.overdubs = 0;
+        self.play_gain = 0.0;
+        self.dub_gain = 0.0;
+        self.count_in_beat = 0;
+        self.count_in_total = 0;
+        self.count_in_beat_pos = 0;
+        self.click_env = 0.0;
+        self.state = LooperState::Stopped;
+        self.publish_telemetry();
+        Ok(out_len as f32 / self.sr)
+    }
+
     fn reset(&mut self) {
         self.state = LooperState::Empty;
         self.pos = 0;
@@ -1290,5 +1367,18 @@ mod tests {
         assert_eq!(exp_l.len(), 4800);
         assert_eq!(exp_r.len(), 4800);
         assert!((exp_l[2400] - 0.2).abs() < 1e-4);
+
+        // Load a 24 kHz WAV back into the 48 kHz looper -> resamples cleanly & supports Undo
+        let src_l = vec![0.45_f32; 1200]; // 0.05 s @ 24 kHz => 2400 frames @ 48 kHz
+        let src_r = vec![-0.35_f32; 1200];
+        let dur = lp.load_looper_wav(24_000, &src_l, &src_r).unwrap();
+        assert!((dur - 0.05).abs() < 1e-3);
+        let snap2 = h.snapshot(0);
+        assert_eq!(snap2.state, "stopped");
+        assert!(snap2.can_undo);
+        let (_, l2, r2) = lp.export_looper_wav().unwrap();
+        assert_eq!(l2.len(), 2400);
+        assert!((l2[1000] - 0.45).abs() < 1e-3);
+        assert!((r2[1000] - (-0.35)).abs() < 1e-3);
     }
 }

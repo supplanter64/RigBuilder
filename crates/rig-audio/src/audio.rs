@@ -449,6 +449,19 @@ impl AudioEngine {
         Self::dummy_with_config(48000, 128)
     }
 
+    /// Open the native Windows ASIO driver Control Panel (Windows only).
+    pub fn open_asio_control_panel(driver_name: Option<&str>) -> Result<()> {
+        #[cfg(target_os = "windows")]
+        {
+            crate::win_asio::open_asio_control_panel(driver_name)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = driver_name;
+            Err(anyhow!("ASIO Control Panel is only available on Windows"))
+        }
+    }
+
     pub fn dummy_with_config(sample_rate: u32, buffer_size: u32) -> Self {
         let (cmd_tx, _cmd_rx) = RingBuffer::<DspCommand>::new(256);
         let (_rp_l, rc_l) = RingBuffer::<f32>::new(64);
